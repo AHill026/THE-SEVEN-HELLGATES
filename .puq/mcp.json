@@ -4,8 +4,10 @@
     "github-shg-readonly": {
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/readonly",
+      "enabled": true,
+      "timeout": 30000,
       "headers": {
-        "X-MCP-Toolsets": "repos,pull_requests,issues,actions"
+        "X-MCP-Toolsets": "repos,pull_requests,issues"
       }
     }
   }
