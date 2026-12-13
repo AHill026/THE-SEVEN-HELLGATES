@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.puq.ai/puq-code/mcp-schema.json",
+  "mcpServers": {
+    "github-shg-readonly": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/readonly",
+      "headers": {
+        "X-MCP-Toolsets": "repos,pull_requests,issues,actions"
+      }
+    }
+  }
+}
