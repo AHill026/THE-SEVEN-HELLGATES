@@ -1,0 +1,4 @@
+# Supabase CLI project configuration for THE SEVEN HELLGATES.
+# Link the remote project using: supabase link --project-ref qgiindfdszprnkwhgvou
+# No credentials are stored in this file.
+project_id = "the-seven-hellgates"
