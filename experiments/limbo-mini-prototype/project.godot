@@ -1,11 +1,11 @@
 ; THE SEVEN HELLGATES - Experimental Limbo Mini-Prototype
-; Standalone Godot 4 project. Separate from the R0.6 baseline.
+; Open this folder itself as the Godot project. Separate from R0.6.
 
 config_version=5
 
 [application]
 config/name="SHG - Limbo Mini-Prototype"
-run/main_scene="res://experiments/limbo-mini-prototype/LimboMiniPrototype.tscn"
+run/main_scene="res://LimboMiniPrototype.tscn"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
