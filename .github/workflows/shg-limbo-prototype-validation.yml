@@ -1,0 +1,76 @@
+name: SHG Limbo Prototype - Godot 4.3 Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - shg/limbo-mini-prototype
+    paths:
+      - "experiments/limbo-mini-prototype/**"
+      - ".github/workflows/shg-limbo-prototype-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  godot-headless-validation:
+    name: Import, parse, and launch Limbo scene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.3 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -L --fail --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" \
+            -o "$RUNNER_TEMP/godot/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot" -maxdepth 1 -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          "$GODOT_BIN" --version
+
+      - name: Validate project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_DIR="experiments/limbo-mini-prototype"
+          test -f "$PROJECT_DIR/project.godot"
+          test -f "$PROJECT_DIR/LimboMiniPrototype.tscn"
+          test -f "$PROJECT_DIR/LimboMiniPrototype.gd"
+          grep -F 'run/main_scene="res://LimboMiniPrototype.tscn"' "$PROJECT_DIR/project.godot"
+          grep -F 'path="res://LimboMiniPrototype.gd"' "$PROJECT_DIR/LimboMiniPrototype.tscn"
+
+      - name: Import project and parse scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shg-limbo-logs"
+          "$GODOT_BIN" --headless --editor \
+            --path "experiments/limbo-mini-prototype" --quit \
+            2>&1 | tee "$RUNNER_TEMP/shg-limbo-logs/import-and-parse.log"
+
+      - name: Launch configured main scene headlessly
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless \
+            --path "experiments/limbo-mini-prototype" \
+            --quit-after 10 \
+            2>&1 | tee "$RUNNER_TEMP/shg-limbo-logs/scene-launch.log"
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shg-limbo-godot-4.3-validation-logs
+          path: ${{ runner.temp }}/shg-limbo-logs/
+          if-no-files-found: warn
+          retention-days: 14
