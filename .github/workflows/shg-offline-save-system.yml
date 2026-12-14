@@ -1,0 +1,45 @@
+name: SHG Offline Save System - Godot 4.3 Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - shg/feature-offline-save-system
+    paths:
+      - "experiments/offline-save-system/**"
+      - ".github/workflows/shg-offline-save-system.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-save-tests:
+    name: Import and test local save system
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+          sudo mv Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import and parse test project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path experiments/offline-save-system --quit
+
+      - name: Run offline save tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path experiments/offline-save-system --script res://tests/save_system_test.gd
+
