@@ -2,6 +2,12 @@ name: SHG Godot 4.3 R0.6 Runtime Validation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - shg/mobile-r06-development
+    paths:
+      - '.github/workflows/shg-godot-r06-runtime.yml'
+      - 'SHG-MOBILE-001-R0.6.zip'
 
 permissions:
   contents: read
@@ -23,7 +29,7 @@ jobs:
           set -euo pipefail
           PACKAGE="SHG-MOBILE-001-R0.6.zip"
           if [[ ! -f "$PACKAGE" ]]; then
-            echo "::error::R0.6 package is not present at $PACKAGE. Upload the approved R0.6 ZIP to this path on shg/mobile-r06-development, then rerun this workflow."
+            echo "::error::R0.6 package is not present at $PACKAGE on shg/mobile-r06-development."
             exit 1
           fi
           echo "cbf78e5a9bc520d837af5b5d6f8cb9f475d0aacb70d2fbb7a22c8083e0886686  $PACKAGE" | sha256sum --check -
