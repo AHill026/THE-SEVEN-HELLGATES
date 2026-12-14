@@ -1,0 +1,71 @@
+name: SHG Godot 4.3 R0.6 Runtime Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  godot-headless:
+    name: Import, parse, and launch R0.6 scene
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: shg/mobile-r06-development
+
+      - name: Verify R0.6 source package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="prototypes/SHG-MOBILE-001-R0.6.zip"
+          if [[ ! -f "$PACKAGE" ]]; then
+            echo "::error::R0.6 package is not present at $PACKAGE. Upload the approved R0.6 ZIP to this path on shg/mobile-r06-development, then rerun this workflow."
+            exit 1
+          fi
+          echo "cbf78e5a9bc520d837af5b5d6f8cb9f475d0aacb70d2fbb7a22c8083e0886686  $PACKAGE" | sha256sum --check -
+
+      - name: Download Godot 4.3 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Extract R0.6 project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shg-r06"
+          unzip -q "prototypes/SHG-MOBILE-001-R0.6.zip" -d "$RUNNER_TEMP/shg-r06"
+          echo "PROJECT_DIR=$RUNNER_TEMP/shg-r06/SHG-MOBILE-001-R0.6" >> "$GITHUB_ENV"
+
+      - name: Import project and parse scripts
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+
+      - name: Launch configured main scene headlessly
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
+
+      - name: Preserve runtime logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shg-r06-godot-4.3-logs
+          path: |
+            ${{ runner.temp }}/godot-import.log
+            ${{ runner.temp }}/godot-runtime.log
+          if-no-files-found: warn
+          retention-days: 14
