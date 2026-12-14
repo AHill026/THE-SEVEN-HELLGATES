@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PACKAGE="prototypes/SHG-MOBILE-001-R0.6.zip"
+          PACKAGE="SHG-MOBILE-001-R0.6.zip"
           if [[ ! -f "$PACKAGE" ]]; then
             echo "::error::R0.6 package is not present at $PACKAGE. Upload the approved R0.6 ZIP to this path on shg/mobile-r06-development, then rerun this workflow."
             exit 1
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/shg-r06"
-          unzip -q "prototypes/SHG-MOBILE-001-R0.6.zip" -d "$RUNNER_TEMP/shg-r06"
+          unzip -q "SHG-MOBILE-001-R0.6.zip" -d "$RUNNER_TEMP/shg-r06"
           echo "PROJECT_DIR=$RUNNER_TEMP/shg-r06/SHG-MOBILE-001-R0.6" >> "$GITHUB_ENV"
 
       - name: Import project and parse scripts
