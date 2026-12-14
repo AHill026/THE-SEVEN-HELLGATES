@@ -1,0 +1,11 @@
+; THE SEVEN HELLGATES - Offline Save System Test Harness
+; Isolated validation project. Does not alter the R0.6 game package.
+
+config_version=5
+
+[application]
+config/name="SHG Offline Save System Tests"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
