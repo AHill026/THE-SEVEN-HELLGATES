@@ -148,7 +148,7 @@ jobs:
           const payload = await response.json();
           if (!payload.value) throw new Error('GitHub OIDC token was not returned');
           const fs = await import('node:fs/promises');
-          await fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${payload.value}\\n`);
+          await fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${payload.value}` + String.fromCharCode(10));
           console.log('Short-lived GitHub OIDC credential obtained; value not displayed.');
           NODE
       - name: Install Claude Code CLI
