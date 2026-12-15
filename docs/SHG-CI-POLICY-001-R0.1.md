@@ -28,6 +28,8 @@ Candidate required check after it exists and passes repeatedly:
 
 This check must be deterministic, run without external API credentials, and avoid invoking AI services or game builds.
 
+**Implementation status (2026-12-15):** The Phase A workflow and validator have been added to the isolated CI-hardening PR branch. PR-triggered validation evidence is pending. The check is not enabled as a required status check.
+
 ### Phase B — Game-project validation
 
 Only after the relevant project baseline and runner requirements are approved:
@@ -47,7 +49,7 @@ A check may be added to the ruleset only after:
 5. Failure behavior is deterministic and documented.
 6. The Project Lead approves the exact check name and ruleset change.
 
-No candidate required check is currently approved or enabled by this policy.
+The Phase A candidate is implemented but is NOT ENABLED as a required check. Its validation runs and stability evidence remain outstanding.
 
 ## 5. Action and toolchain supply-chain controls
 
@@ -83,4 +85,4 @@ This policy does not:
 
 Disposition: APPROVED BY PROJECT LEAD on 2026-12-15.
 
-The policy is approved. Candidate required checks remain PROPOSED / NOT ENABLED until the activation criteria are met and the Project Lead separately approves the exact check name and ruleset change.
+The policy is approved. Candidate required checks remain NOT ENABLED until the activation criteria are met and the Project Lead separately approves the exact check name and ruleset change.
