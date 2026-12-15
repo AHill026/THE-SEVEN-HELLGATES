@@ -23,12 +23,17 @@ This approved policy does not modify that ruleset or add required checks. Any fu
 
 ### Phase A — Repository/workflow hygiene
 
-Candidate required check after it exists and passes repeatedly:
-- `validate` (workflow: `SHG Workflow Validation`): validate workflow YAML syntax, action reference pinning, least-privilege permission declarations, and prohibited secret exposure patterns.
+Candidate required check:
+- `validate` (workflow: `SHG Workflow Validation`): validate workflow YAML syntax, action reference pinning, explicit permission declarations, broad write-all permissions, and basic secret-to-log / shell-tracing patterns.
 
-This check must be deterministic, run without external API credentials, and avoid invoking AI services or game builds.
+The check is deterministic, uses no external API credentials or paid services, and does not invoke AI services or game builds. It runs on pull requests targeting main and on manual workflow dispatch.
 
-**Implementation status (2026-12-15):** The Phase A workflow and validator have been added to the isolated CI-hardening PR branch. PR-triggered validation evidence is pending. The check is not enabled as a required status check.
+**Implementation status (2026-12-15):** Implemented on the isolated CI-hardening PR branch. Three consecutive successful PR-triggered runs have been recorded after correcting the validator test fixture:
+- [Run 49581115504](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49581115504) — success.
+- [Run 49581264575](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49581264575) — success.
+- [Run 49581352245](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49581352245) — success.
+
+Each run completed YAML parsing, validator unit tests, and static workflow policy checks. The candidate now meets the policy's technical validation threshold. It is NOT enabled as a required status check; separate Project Lead approval of the exact check context (`validate`) and the corresponding ruleset change is still required.
 
 ### Phase B — Game-project validation
 
@@ -47,9 +52,9 @@ A check may be added to the ruleset only after:
 3. Its job/check name is stable and recorded exactly.
 4. It does not require paid APIs, secrets, or unapproved spending.
 5. Failure behavior is deterministic and documented.
-6. The Project Lead approves the exact check name and ruleset change.
+6. The Project Lead separately approves the exact check name and ruleset change.
 
-The Phase A candidate is implemented but is NOT ENABLED as a required check. Its validation runs and stability evidence remain outstanding.
+The Phase A candidate satisfies the technical criteria 1–5. Criterion 6 remains pending. The check is NOT ENABLED as a required check.
 
 ## 5. Action and toolchain supply-chain controls
 
@@ -85,4 +90,4 @@ This policy does not:
 
 Disposition: APPROVED BY PROJECT LEAD on 2026-12-15.
 
-The policy is approved. Candidate required checks remain NOT ENABLED until the activation criteria are met and the Project Lead separately approves the exact check name and ruleset change.
+The policy is approved. Phase A has met its technical validation threshold. The required-check ruleset change remains pending separate Project Lead approval.
