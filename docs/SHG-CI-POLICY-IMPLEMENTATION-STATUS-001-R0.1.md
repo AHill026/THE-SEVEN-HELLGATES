@@ -1,8 +1,8 @@
 # SHG CI Policy — Implementation Status Addendum
 
 - Document ID: SHG-CI-POLICY-IMPLEMENTATION-STATUS-001
-- Revision: R0.1
-- Status: PROPOSED — EVIDENCE RECORD
+- Revision: R0.2
+- Status: PROPOSED — POST-MERGE EVIDENCE RECONCILIATION
 - Recorded: 2026-12-15
 - Parent policy: SHG-CI-POLICY-001 R0.1 (APPROVED — PROJECT LEAD)
 - Repository: AHill026/THE-SEVEN-HELLGATES
@@ -44,14 +44,15 @@ The required check is therefore ACTIVE, not pending. The PR-specific successful 
 
 ## 4. Remediation record
 
-The following findings were identified in the read-only review and are addressed in the current proposal branch:
+The following findings were identified in the read-only review and were included in PR #9. PR #9 is now merged into `main`:
 
 | Finding | Remediation |
 |---|---|
 | F-001 — stale status statements | This addendum records the active ruleset and current check state; parent policy receives a pointer to this addendum. |
 | F-002 — regex-only validator | Validator now parses workflow YAML structurally with Ruby's standard-library Psych parser, checks structured permissions and action references, and examines executable run blocks for common secret-output and tracing patterns. |
 | F-003 — Gemini permission scope | Workflow-level permissions are read-only; `issues: write` is scoped only to the two jobs that create PR/issue comments. |
-| F-004 — floating Claude installer | Dormant `curl | bash` installer, CLI invocation, and dormant OAuth-token execution path are removed. Claude execution remains explicitly disabled. |
+| F-004 — floating Claude installer | Dormant `curl | bash` installer, CLI invocation, and dormant OAuth-token execution path were removed. Claude execution remains explicitly disabled. |
+| F-005 — malformed OIDC environment-file delimiter | Corrected the `GITHUB_ENV` write in the Claude/Notion MCP smoke workflow so the short-lived OIDC token is written as a distinct environment entry using a real newline delimiter. This correction is present in the final PR #9 head.
 
 Regression tests were expanded to cover SHA pinning, local actions, missing and broad permissions, invalid permission levels, direct secret interpolation, secret-backed environment output, environment dumps, shell tracing, comments/quoted text, and invalid YAML.
 
@@ -69,18 +70,20 @@ These limits are intentional and must be stated wherever the validator is descri
 
 - No game source, game assets, or gameplay systems are modified by this remediation.
 - No Gate 3 authorization is created.
-- No merge, release, deployment, permission expansion, or spending is authorized.
-- PR #9 remains a draft until the Project Lead separately reviews the complete updated diff and check evidence.
+- PR #9 was merged only within its approved CI-hardening/documentation scope; this did not authorize game implementation, release, deployment, permission expansion, or spending.
 - AI-generated review output remains advisory; Project Lead disposition is required.
 
-## 7. Post-remediation CI result
+## 7. Final PR #9 validation and merge evidence
 
-The updated PR head `866646f85f14d1cb292e87b85e08744a2d5d9e81` completed the required `validate` job successfully:
+The final PR #9 head was `dbfc22fbc4eaa76ea664b93c78312721162461f3`. Its required `validate` job completed successfully in [run 49597751693](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49597751693):
 
-- [Run 49594641959](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49594641959) — SUCCESS.
 - All seven workflow YAML files parsed successfully.
 - All 13 validator regression tests passed.
 - The YAML-aware static policy validator passed all seven workflow files.
-- The Claude and MCP smoke jobs were skipped according to their existing conditions; these skips are not counted as validation failures.
+- The Claude workflow jobs were skipped by explicit conditions; they are not counted as runtime smoke-test passes.
 
-The immediately preceding remediation run failed one newly added test because the test fixture itself contained an unquoted colon in a YAML scalar. The fixture was corrected, parser diagnostics were made concise, and the subsequent run above passed. The initial failure is retained in the evidence history rather than omitted.
+PR #9 was merged on 2026-12-15 at 17:06:02 UTC. GitHub reported `merged=true` and merge commit `097ca6b4cb9e338b740fd7baba04faff6fe5fe3f`. The `main` branch independently reported that same commit SHA and `protected=true` at post-merge verification. The active ruleset remains `SHG-MAIN-PROTECTION-001` (ID `29593754`) with exact required context `validate`, strict checking, and zero bypass actors.
+
+The successful validation run above was on the final PR head before merge. It is not evidence of a separate `push` or `workflow_dispatch` validation run on the merge commit. The workflow currently declares `pull_request` to `main` and `workflow_dispatch` triggers; no post-merge run is claimed here.
+
+The earlier remediation run `49594641959` and its predecessor are retained as historical evidence. The final run supersedes them for the merged PR state.
