@@ -88,7 +88,7 @@ jobs:
             const initialized = await rpc("initialize", {
               protocolVersion: "2025-03-26",
               capabilities: {},
-              clientInfo: { name: "shg-pr7-mcp-smoke-test", version: "1.0.0" }
+              clientInfo: { name: "shg-pr13-mcp-smoke-test", version: "1.0.0" }
             });
             if (!initialized?.serverInfo?.name) throw new Error("initialize: serverInfo missing");
             console.log(`MCP initialize: PASS (${initialized.serverInfo.name})`);
@@ -127,6 +127,7 @@ jobs:
       github.event_name == 'issue_comment' &&
       github.event.issue.number == 13 &&
       github.event.issue.pull_request != null &&
+      github.event.comment.user.login == 'AHill026' &&
       (contains(github.event.comment.body, '@claude') || contains(github.event.comment.body, '@Claude'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
