@@ -27,7 +27,7 @@ VAR_REFERENCE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z
 def parse_yaml(content: str) -> dict[str, Any]:
     """Parse YAML with Ruby's standard-library Psych parser and return JSON data."""
     ruby = (
-        "require 'yaml'; require 'json'; "
+        "begin; require 'yaml'; require 'json'; "
         "value = YAML.safe_load(STDIN.read, permitted_classes: [], permitted_symbols: [], aliases: true); "
         "abort 'workflow root must be a mapping' unless value.is_a?(Hash); "
         "puts JSON.generate(value); rescue Psych::Exception => e; warn e.message; exit 1; end"
