@@ -156,12 +156,26 @@ jobs:
           curl -fsSL https://claude.ai/install.sh | bash
           "$HOME/.local/bin/claude" --version
       - name: Register SHG MCP in Claude user scope
-        env:
-          SHG_MCP_OIDC_TOKEN: ${{ env.SHG_MCP_OIDC_TOKEN }}
         run: |
           "$HOME/.local/bin/claude" mcp add --transport http --scope user shg-notion-context https://shg-google-ai-connector.hillaaron895.workers.dev/mcp --header "Authorization: Bearer ${SHG_MCP_OIDC_TOKEN}"
           echo "SHG Notion MCP registered in user scope; credential value not displayed."
           "$HOME/.local/bin/claude" mcp list
+      - name: Verify Claude OAuth access (minimal preflight)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set +e
+          output=$( "$HOME/.local/bin/claude" -p "Reply exactly with: SHG_CLAUDE_PREFLIGHT_OK" --output-format text 2>&1 )
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            printf '%s\\n' "$output" | sed -E 's/(sk-ant-[A-Za-z0-9_-]+)/[REDACTED]/g' | tail -n 25
+            exit "$status"
+          fi
+          if [ "$output" != "SHG_CLAUDE_PREFLIGHT_OK" ]; then
+            echo "Claude OAuth preflight returned an unexpected response."
+            exit 1
+          fi
+          echo "Claude OAuth preflight: PASS"
       - name: Run Claude with read-only SHG context
         uses: anthropics/claude-code-action@v1
         with:
