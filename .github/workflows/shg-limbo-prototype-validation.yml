@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Download Godot 4.3 stable
         shell: bash
@@ -30,7 +30,19 @@ jobs:
           curl -L --fail --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" \
             -o "$RUNNER_TEMP/godot/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+          ARCHIVE="$RUNNER_TEMP/godot/godot.zip"
+          CHECKSUMS="$RUNNER_TEMP/SHA512-SUMS.txt"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/SHA512-SUMS.txt" \
+            --output "$CHECKSUMS"
+          EXPECTED_SHA512="$(awk '$2 == "Godot_v4.3-stable_linux.x86_64.zip" { print $1 }' "$CHECKSUMS")"
+          if [[ ! "$EXPECTED_SHA512" =~ ^[a-fA-F0-9]{128}$ ]]; then
+            echo "::error::Official Godot 4.3 SHA-512 manifest did not contain a valid checksum for the Linux x86_64 archive."
+            exit 1
+          fi
+          printf '%s  %s\n' "$EXPECTED_SHA512" "$ARCHIVE" | sha512sum --check -
+          echo "Godot 4.3 archive SHA-512 verification: PASS"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/godot"
           GODOT_BIN="$(find "$RUNNER_TEMP/godot" -maxdepth 1 -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
           test -n "$GODOT_BIN"
           chmod +x "$GODOT_BIN"
@@ -68,7 +80,7 @@ jobs:
 
       - name: Upload validation logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: shg-limbo-godot-4.3-validation-logs
           path: ${{ runner.temp }}/shg-limbo-logs/
