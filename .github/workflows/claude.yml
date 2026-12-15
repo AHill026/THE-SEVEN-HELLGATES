@@ -65,7 +65,7 @@ jobs:
           }
 
           function decodeToolResult(result, name) {
-            if (!result || result.isError) throw new Error(`${name}: tool returned isError or no result`);
+            if (!result) throw new Error(`${name}: no result returned`); if (result.isError) { const detail = (result.content || []).filter(x => x.type === "text").map(x => x.text).join(" | "); throw new Error(`${name}: MCP tool error: ${detail.slice(0, 1200) || "no error detail"}`); }
             const textPart = (result.content || []).find(x => x.type === "text" && typeof x.text === "string");
             if (!textPart) throw new Error(`${name}: no text content returned`);
             try { return JSON.parse(textPart.text); }
