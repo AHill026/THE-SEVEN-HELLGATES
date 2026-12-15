@@ -87,3 +87,16 @@ PR #9 was merged on 2026-12-15 at 17:06:02 UTC. GitHub reported `merged=true` an
 The successful validation run above was on the final PR head before merge. It is not evidence of a separate `push` or `workflow_dispatch` validation run on the merge commit. The workflow currently declares `pull_request` to `main` and `workflow_dispatch` triggers; no post-merge run is claimed here.
 
 The earlier remediation run `49594641959` and its predecessor are retained as historical evidence. The final run supersedes them for the merged PR state.
+
+
+## 8. Cross-agent integration smoke-test evidence
+
+A controlled `issue_comment` test was run against merged PR #1 on 2026-12-15. [Workflow run 49599220897](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49599220897) established the following:
+
+- The repository Actions variable `SHG_GEMINI_FREE_TIER_CONFIRMED` was detected as `true`; the paused guard-response job was skipped and the Gemini-review job was entered.
+- The Worker accepted the configured connector credential; authenticated Notion MCP calls retrieved the Agent Guide and Integration Registry.
+- Gemini returned a review response after two transient HTTP 502 responses and the configured bounded retries.
+- The final GitHub conversation-comment request failed with HTTP 403, `Resource not accessible by integration`.
+- No credential values were read or exposed. The response content and retrieved Notion context are visible in the workflow logs, but the generated review was not posted to the PR.
+
+The comment-permission failure is tracked separately in [PR #11](https://github.com/AHill026/THE-SEVEN-HELLGATES/pull/11), which proposes adding `pull-requests: write` only to the two jobs that publish PR conversation comments. Until that correction is validated and a follow-up smoke test succeeds, the end-to-end Gemini-to-GitHub comment path remains **NOT VERIFIED**. The Free Tier guard, connector authentication, Notion retrieval, and Gemini response generation were individually observed to work in this test.
