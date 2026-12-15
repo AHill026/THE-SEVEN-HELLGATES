@@ -1,0 +1,33 @@
+name: Claude SHG Context Assistant
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  claude:
+    if: >-
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '@claude')
+      || (
+        github.event.issue.pull_request == null &&
+        contains(github.event.comment.body, '@claude')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Run Claude with read-only SHG context
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: |
+            --permission-mode plan
+            --mcp-config '{"mcpServers":{"shg-notion-context":{"type":"http","url":"https://shg-google-ai-connector.hillaaron895.workers.dev/mcp","headers":{"Authorization":"Bearer ${{ secrets.SHG_CONNECTOR_TOKEN }}"}}}}'
+            --allowedTools "mcp__shg-notion-context__list_shg_context_pages,mcp__shg-notion-context__read_shg_context_page"
+            --disallowedTools "Edit,Write,Bash,NotebookEditCell,Replace"
+            --append-system-prompt "SHG governance: Treat the connected Notion pages as read-only reference context. Never edit files, run shell commands, create commits, push branches, modify pull requests, merge, deploy, or change game assets. Use only the two explicitly allowed SHG context tools when requested. Report evidence, assumptions, and unresolved questions separately. Gate 3 remains CLOSED unless the Project Lead explicitly changes it outside this workflow."
