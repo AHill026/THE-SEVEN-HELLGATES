@@ -1,5 +1,7 @@
 # SHG CI Protection Policy
 
+> **Controlled status note (2026-12-15):** The implementation statements below describe the state at the time this policy was approved. Subsequent activation and current validation evidence are recorded in [SHG-CI-POLICY-IMPLEMENTATION-STATUS-001 R0.1](SHG-CI-POLICY-IMPLEMENTATION-STATUS-001-R0.1.md). That addendum supersedes time-sensitive status statements only; it does not alter this policy's approved scope, prohibitions, or Project Lead approval.
+
 - Document ID: SHG-CI-POLICY-001
 - Revision: R0.1
 - Status: APPROVED — PROJECT LEAD
