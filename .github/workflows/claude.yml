@@ -72,21 +72,38 @@ jobs:
             catch { throw new Error(`${name}: tool text was not JSON: ${textPart.text.slice(0, 500)}`); }
           }
 
-          function findPageMetadata(value) {
+          function findTitle(value) {
             if (!value || typeof value !== "object") return null;
-            if (typeof value.last_edited_time === "string") {
-              const title = typeof value.title === "string"
-                ? value.title
-                : Array.isArray(value.title)
-                  ? value.title.map(x => x.plain_text || x.text?.content || "").join("")
-                  : null;
-              if (title) return { title, last_edited_time: value.last_edited_time };
+            if (typeof value.title === "string" && value.title.trim()) return value.title;
+            if (Array.isArray(value.title)) {
+              const text = value.title.map(x => x?.plain_text || x?.text?.content || "").join("").trim();
+              if (text) return text;
+            }
+            if (value.type === "title" && Array.isArray(value.title)) {
+              const text = value.title.map(x => x?.plain_text || x?.text?.content || "").join("").trim();
+              if (text) return text;
             }
             for (const child of Object.values(value)) {
-              const found = findPageMetadata(child);
+              const found = findTitle(child);
               if (found) return found;
             }
             return null;
+          }
+
+          function findEditedTime(value) {
+            if (!value || typeof value !== "object") return null;
+            if (typeof value.last_edited_time === "string") return value.last_edited_time;
+            for (const child of Object.values(value)) {
+              const found = findEditedTime(child);
+              if (found) return found;
+            }
+            return null;
+          }
+
+          function findPageMetadata(value) {
+            const title = findTitle(value);
+            const last_edited_time = findEditedTime(value);
+            return title && last_edited_time ? { title, last_edited_time } : null;
           }
 
           try {
