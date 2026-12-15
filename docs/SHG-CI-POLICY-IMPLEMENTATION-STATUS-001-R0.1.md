@@ -72,3 +72,15 @@ These limits are intentional and must be stated wherever the validator is descri
 - No merge, release, deployment, permission expansion, or spending is authorized.
 - PR #9 remains a draft until the Project Lead separately reviews the complete updated diff and check evidence.
 - AI-generated review output remains advisory; Project Lead disposition is required.
+
+## 7. Post-remediation CI result
+
+The updated PR head `866646f85f14d1cb292e87b85e08744a2d5d9e81` completed the required `validate` job successfully:
+
+- [Run 49594641959](https://github.com/AHill026/THE-SEVEN-HELLGATES/actions/runs/49594641959) — SUCCESS.
+- All seven workflow YAML files parsed successfully.
+- All 13 validator regression tests passed.
+- The YAML-aware static policy validator passed all seven workflow files.
+- The Claude and MCP smoke jobs were skipped according to their existing conditions; these skips are not counted as validation failures.
+
+The immediately preceding remediation run failed one newly added test because the test fixture itself contained an unquoted colon in a YAML scalar. The fixture was corrected, parser diagnostics were made concise, and the subsequent run above passed. The initial failure is retained in the evidence history rather than omitted.
