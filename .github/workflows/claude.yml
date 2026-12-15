@@ -123,7 +123,8 @@ jobs:
           NODE
 
   claude-mention:
-    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')
+    # Paused to preserve the $0 budget; re-enable only after a valid no-cost auth path is approved.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
