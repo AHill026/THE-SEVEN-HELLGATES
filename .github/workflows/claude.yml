@@ -19,16 +19,20 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      id-token: write
     steps:
-      - name: Verify required connector secret is available
-        env:
-          SHG_CONNECTOR_TOKEN: ${{ secrets.SHG_CONNECTOR_TOKEN }}
+      - name: Obtain short-lived GitHub OIDC token
         run: |
-          test -n "$SHG_CONNECTOR_TOKEN" || { echo "::error::Missing Actions secret: SHG_CONNECTOR_TOKEN"; exit 1; }
-          echo "Connector secret is available (value not displayed)."
+          node --input-type=module <<'NODE'
+          const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + (process.env.ACTIONS_ID_TOKEN_REQUEST_URL.includes('?') ? '&' : '?') + 'audience=shg-google-ai-connector';
+          const response = await fetch(url, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
+          if (!response.ok) throw new Error(`GitHub OIDC token request failed: HTTP ${response.status}`);
+          const data = await response.json();
+          if (!data.value) throw new Error('GitHub OIDC token was not returned');
+          await import('node:fs/promises').then(fs => fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${data.value}\\n`));
+          console.log('Short-lived GitHub OIDC credential obtained (value not displayed).');
+          NODE
       - name: Test SHG Notion MCP directly (read-only)
-        env:
-          SHG_CONNECTOR_TOKEN: ${{ secrets.SHG_CONNECTOR_TOKEN }}
         run: |
           node --input-type=module <<'NODE'
           const endpoint = "https://shg-google-ai-connector.hillaaron895.workers.dev/mcp";
@@ -39,7 +43,7 @@ jobs:
             const response = await fetch(endpoint, {
               method: "POST",
               headers: {
-                "Authorization": `Bearer ${process.env.SHG_CONNECTOR_TOKEN}`,
+                "Authorization": `Bearer ${process.env.SHG_MCP_OIDC_TOKEN}`,
                 "Content-Type": "application/json",
                 "Accept": "application/json"
               },
