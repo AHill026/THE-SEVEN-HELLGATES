@@ -1,8 +1,9 @@
-# SHG CI Protection Policy Proposal
+# SHG CI Protection Policy
 
 - Document ID: SHG-CI-POLICY-001
 - Revision: R0.1
-- Status: PROPOSED — PROJECT LEAD REVIEW REQUIRED
+- Status: APPROVED — PROJECT LEAD
+- Approval date: 2026-12-15
 - Repository: AHill026/THE-SEVEN-HELLGATES
 - Baseline: main @ 80c1275358b5c0afb964506ac206d0d832db1615
 - Budget: $0.00
@@ -16,9 +17,9 @@ Define a low-cost, evidence-based merge policy for repository and workflow integ
 
 The active ruleset SHG-MAIN-PROTECTION-001 targets refs/heads/main only. It requires pull requests, blocks deletion and non-fast-forward updates, requires review-thread resolution, has zero required approvals, and has no bypass actors.
 
-This proposal does not modify that ruleset or add required checks.
+This approved policy does not modify that ruleset or add required checks. Any future ruleset change requires a separate, explicit Project Lead decision after the activation criteria below are satisfied.
 
-## 3. Proposed merge requirements (phased)
+## 3. Merge requirements (phased)
 
 ### Phase A — Repository/workflow hygiene
 
@@ -46,7 +47,7 @@ A check may be added to the ruleset only after:
 5. Failure behavior is deterministic and documented.
 6. The Project Lead approves the exact check name and ruleset change.
 
-No check is approved or enabled by this proposal.
+No candidate required check is currently approved or enabled by this policy.
 
 ## 5. Action and toolchain supply-chain controls
 
@@ -80,5 +81,6 @@ This policy does not:
 
 ## 9. Review decision
 
-Disposition: PENDING PROJECT LEAD REVIEW.
-All candidate required checks remain PROPOSED / NOT ENABLED.
+Disposition: APPROVED BY PROJECT LEAD on 2026-12-15.
+
+The policy is approved. Candidate required checks remain PROPOSED / NOT ENABLED until the activation criteria are met and the Project Lead separately approves the exact check name and ruleset change.
