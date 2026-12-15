@@ -24,7 +24,7 @@ jobs:
       - name: Run Claude with read-only SHG context
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: |
             --permission-mode plan
             --mcp-config '{"mcpServers":{"shg-notion-context":{"type":"http","url":"https://shg-google-ai-connector.hillaaron895.workers.dev/mcp","headers":{"Authorization":"Bearer ${{ secrets.SHG_CONNECTOR_TOKEN }}"}}}}'
