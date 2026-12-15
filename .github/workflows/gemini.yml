@@ -191,7 +191,7 @@ jobs:
                 "Content-Type": "application/json"
               },
               body: JSON.stringify({ prompt }),
-              signal: AbortSignal.timeout(35000)
+              signal: AbortSignal.timeout(90000)
             });
             const raw = await response.text();
             if (!response.ok) throw new Error(`Gemini connector returned HTTP ${response.status}; no response was posted.`);
