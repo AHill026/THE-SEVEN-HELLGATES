@@ -14,6 +14,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnose-free-tier-variable:
+    if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini')
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    env:
+      SHG_FREE_TIER_FLAG: ${{ vars.SHG_GEMINI_FREE_TIER_CONFIRMED }}
+    steps:
+      - name: Report whether the repository variable is detected
+        id: check
+        shell: bash
+        run: |
+          if [ "${SHG_FREE_TIER_FLAG}" = "true" ]; then
+            echo "detected=true" >> "$GITHUB_OUTPUT"
+            echo "SHG_GEMINI_FREE_TIER_CONFIRMED detected: true"
+          else
+            echo "detected=false" >> "$GITHUB_OUTPUT"
+            echo "SHG_GEMINI_FREE_TIER_CONFIRMED detected: false"
+          fi
+
   paused-until-free-tier-confirmed:
     if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && vars.SHG_GEMINI_FREE_TIER_CONFIRMED != 'true'
     runs-on: ubuntu-latest
