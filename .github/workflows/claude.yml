@@ -146,6 +146,20 @@ jobs:
               throw new Error(`Missing WIF configuration variables: ${missing.join(", ")}. No token exchange was attempted.`);
             }
 
+            // Catch common setup instructions accidentally saved as variable values.
+            const placeholder = /^(yes|no|optional|required|true|false|only if.*|your .*|replace .*|<.*>)$/i;
+            const invalid = [
+              ...required,
+              "ANTHROPIC_SERVICE_ACCOUNT_ID",
+              "ANTHROPIC_WORKSPACE_ID"
+            ].filter(name => {
+              const value = process.env[name]?.trim();
+              return value && (placeholder.test(value) || value.length < 8);
+            });
+            if (invalid.length) {
+              throw new Error(`Invalid placeholder or too-short value in: ${invalid.join(", ")}. Enter the exact identifier copied from Anthropic Console. No token exchange was attempted.`);
+            }
+
             const oidc = await core.getIDToken("https://api.anthropic.com");
             const exchangeBody = {
               grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
