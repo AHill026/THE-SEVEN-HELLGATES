@@ -1,0 +1,117 @@
+name: SHG Gemini Non-Publishing Diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shg-gemini-nonpublishing-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check no-cost guard
+        id: guard
+        shell: bash
+        env:
+          SHG_FREE_TIER_FLAG: ${{ vars.SHG_GEMINI_FREE_TIER_CONFIRMED }}
+        run: |
+          normalized_flag="$(printf '%s' "${SHG_FREE_TIER_FLAG}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ "$normalized_flag" = "true" ]; then
+            echo "free_tier_confirmed=true" >> "$GITHUB_OUTPUT"
+            echo "Free-tier confirmation detected."
+          else
+            echo "free_tier_confirmed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Gemini request skipped: SHG_GEMINI_FREE_TIER_CONFIRMED is not true. No Gemini API request was made."
+          fi
+
+      - name: Verify Notion read-only retrieval and Gemini response without publishing
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          SHG_CONNECTOR_TOKEN: ${{ secrets.SHG_CONNECTOR_TOKEN }}
+          SHG_FREE_TIER_CONFIRMED: ${{ steps.guard.outputs.free_tier_confirmed }}
+        with:
+          script: |
+            const endpoint = "https://shg-google-ai-connector.hillaaron895.workers.dev";
+            const token = process.env.SHG_CONNECTOR_TOKEN;
+            if (!token) throw new Error("SHG_CONNECTOR_TOKEN is not configured.");
+
+            async function mcp(method, params = {}) {
+              const response = await fetch(`${endpoint}/mcp`, {
+                method: "POST",
+                headers: {
+                  "Authorization": `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                  "Accept": "application/json"
+                },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+                signal: AbortSignal.timeout(15000)
+              });
+              const raw = await response.text();
+              if (!response.ok) throw new Error(`Notion MCP ${method} returned HTTP ${response.status}.`);
+              let payload;
+              try { payload = JSON.parse(raw); } catch { throw new Error("Notion MCP returned invalid JSON."); }
+              if (payload.error) throw new Error(`Notion MCP ${method} returned a JSON-RPC error.`);
+              return payload.result;
+            }
+
+            function assertText(result, label) {
+              if (!result || result.isError) throw new Error(`${label} returned an MCP error.`);
+              const part = (result.content || []).find(x => x.type === "text" && typeof x.text === "string" && x.text.trim());
+              if (!part) throw new Error(`${label} returned no text content.`);
+              return part.text;
+            }
+
+            await mcp("initialize", {
+              protocolVersion: "2025-03-26",
+              capabilities: {},
+              clientInfo: { name: "shg-nonpublishing-diagnostic", version: "1.0.0" }
+            });
+
+            const guide = assertText(await mcp("tools/call", {
+              name: "read_shg_context_page",
+              arguments: { key: "agent-guide" }
+            }), "Notion Agent Guide");
+            const registry = assertText(await mcp("tools/call", {
+              name: "read_shg_context_page",
+              arguments: { key: "integration-registry" }
+            }), "Notion Integration Registry");
+
+            core.info(`Notion read-only retrieval passed: Agent Guide (${guide.length} chars), Integration Registry (${registry.length} chars). Content is not logged.`);
+
+            if (process.env.SHG_FREE_TIER_CONFIRMED !== "true") {
+              core.notice("Notion diagnostic passed. Gemini generation skipped because the Free Tier guard is not confirmed.");
+              return;
+            }
+
+            const response = await fetch(`${endpoint}/v1/gemini`, {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${token}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                prompt: "SHG CONNECTOR DIAGNOSTIC ONLY. This is a synthetic connectivity check, not a game review. Do not propose code, assets, implementation, or actions. Reply with exactly: SHG_DIAGNOSTIC_OK"
+              }),
+              signal: AbortSignal.timeout(90000)
+            });
+            const raw = await response.text();
+            let data;
+            try { data = JSON.parse(raw); } catch { throw new Error(`Gemini returned non-JSON content (HTTP ${response.status}).`); }
+            if (!response.ok) {
+              const upstreamStatus = Number(data?.upstreamStatus || 0);
+              throw new Error(`Gemini connector failed: HTTP ${response.status}; upstream status ${upstreamStatus || "not supplied"}; failure type ${data?.failureType || "not supplied"}. No content was published.`);
+            }
+            if (typeof data?.text !== "string" || !data.text.trim()) {
+              throw new Error("Gemini returned an empty response. No content was published.");
+            }
+            if (data.text.trim() !== "SHG_DIAGNOSTIC_OK") {
+              throw new Error("Gemini diagnostic marker mismatch. No content was published.");
+            }
+            core.info("Gemini generation passed: exact diagnostic marker received. Response content was not logged or published.");
