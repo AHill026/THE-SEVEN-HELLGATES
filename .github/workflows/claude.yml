@@ -137,19 +137,19 @@ jobs:
       pull-requests: read
       id-token: write
     steps:
-      - name: Check no-cost authorization guard
+      - name: Check explicit API spend authorization guard
         id: guard
         shell: bash
         env:
-          SHG_CLAUDE_FREE_TIER_FLAG: ${{ vars.SHG_CLAUDE_WIF_FREE_TIER_CONFIRMED }}
+          SHG_CLAUDE_API_SPEND_AUTHORIZED: ${{ vars.SHG_CLAUDE_API_SPEND_AUTHORIZED }}
         run: |
-          normalized_flag="$(printf '%s' "${SHG_CLAUDE_FREE_TIER_FLAG}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          normalized_flag="$(printf '%s' "${SHG_CLAUDE_API_SPEND_AUTHORIZED}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           if [ "$normalized_flag" = "true" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Claude mention execution authorized by repository variable."
+            echo "Claude API execution explicitly authorized by repository variable."
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Claude mention detected, but Claude execution was skipped. Set SHG_CLAUDE_WIF_FREE_TIER_CONFIRMED=true only after confirming the Anthropic WIF service account has an approved $0 usage allowance."
+            echo "::notice::Claude mention detected, but API inference was skipped. WIF provides authentication, not free inference. Set SHG_CLAUDE_API_SPEND_AUTHORIZED=true only after separately approving API charges."
           fi
 
       - name: Run read-only Claude mention through Anthropic WIF
@@ -166,7 +166,6 @@ jobs:
             const required = [
               "ANTHROPIC_FEDERATION_RULE_ID",
               "ANTHROPIC_ORGANIZATION_ID",
-              "ANTHROPIC_SERVICE_ACCOUNT_ID",
               "ANTHROPIC_MODEL_ID"
             ];
             const missing = required.filter(name => !process.env[name]?.trim());
@@ -179,9 +178,11 @@ jobs:
               grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
               assertion: oidc,
               federation_rule_id: process.env.ANTHROPIC_FEDERATION_RULE_ID,
-              organization_id: process.env.ANTHROPIC_ORGANIZATION_ID,
-              service_account_id: process.env.ANTHROPIC_SERVICE_ACCOUNT_ID
+              organization_id: process.env.ANTHROPIC_ORGANIZATION_ID
             };
+            if (process.env.ANTHROPIC_SERVICE_ACCOUNT_ID?.trim()) {
+              exchangeBody.service_account_id = process.env.ANTHROPIC_SERVICE_ACCOUNT_ID;
+            }
             if (process.env.ANTHROPIC_WORKSPACE_ID?.trim()) {
               exchangeBody.workspace_id = process.env.ANTHROPIC_WORKSPACE_ID;
             }
