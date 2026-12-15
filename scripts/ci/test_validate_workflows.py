@@ -11,7 +11,8 @@ class WorkflowPolicyTests(unittest.TestCase):
 permissions:
   contents: read
 steps:
-  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+  - name: checkout
+    uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 """
         self.assertEqual(inspect_workflow("fixture.yml", content), [])
 
@@ -20,7 +21,8 @@ steps:
 permissions:
   contents: read
 steps:
-  - uses: ./.github/actions/local
+  - name: local
+    uses: ./.github/actions/local
 """
         self.assertEqual(inspect_workflow("fixture.yml", content), [])
 
@@ -29,7 +31,8 @@ steps:
 permissions:
   contents: read
 steps:
-  - uses: actions/checkout@v4
+  - name: checkout
+    uses: actions/checkout@v4
 """
         self.assertTrue(any("not pinned" in e for e in inspect_workflow("fixture.yml", content)))
 
