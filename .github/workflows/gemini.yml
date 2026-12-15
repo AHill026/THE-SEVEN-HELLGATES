@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  issues: write
 
 concurrency:
   group: gemini-shg-${{ github.event.issue.number }}
@@ -37,6 +36,8 @@ jobs:
           fi
 
   paused-until-free-tier-confirmed:
+    permissions:
+      issues: write
     needs: [diagnose-free-tier-variable]
     if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && needs.diagnose-free-tier-variable.outputs.detected != 'true'
     runs-on: ubuntu-latest
@@ -65,6 +66,8 @@ jobs:
             });
 
   gemini-review:
+    permissions:
+      issues: write
     needs: [diagnose-free-tier-variable]
     if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && needs.diagnose-free-tier-variable.outputs.detected == 'true'
     runs-on: ubuntu-latest
