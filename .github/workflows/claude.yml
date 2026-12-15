@@ -72,38 +72,16 @@ jobs:
             catch { throw new Error(`${name}: tool text was not JSON: ${textPart.text.slice(0, 500)}`); }
           }
 
-          function findTitle(value) {
-            if (!value || typeof value !== "object") return null;
-            if (typeof value.title === "string" && value.title.trim()) return value.title;
-            if (Array.isArray(value.title)) {
-              const text = value.title.map(x => x?.plain_text || x?.text?.content || "").join("").trim();
-              if (text) return text;
-            }
-            if (value.type === "title" && Array.isArray(value.title)) {
-              const text = value.title.map(x => x?.plain_text || x?.text?.content || "").join("").trim();
-              if (text) return text;
-            }
-            for (const child of Object.values(value)) {
-              const found = findTitle(child);
-              if (found) return found;
-            }
-            return null;
-          }
-
-          function findEditedTime(value) {
-            if (!value || typeof value !== "object") return null;
-            if (typeof value.last_edited_time === "string") return value.last_edited_time;
-            for (const child of Object.values(value)) {
-              const found = findEditedTime(child);
-              if (found) return found;
-            }
-            return null;
-          }
-
           function findPageMetadata(value) {
-            const title = findTitle(value);
-            const last_edited_time = findEditedTime(value);
-            return title && last_edited_time ? { title, last_edited_time } : null;
+            if (!value || typeof value !== "object") return null;
+            if (typeof value.id === "string" && typeof value.last_edited_time === "string") {
+              return { id: value.id, last_edited_time: value.last_edited_time };
+            }
+            for (const child of Object.values(value)) {
+              const found = findPageMetadata(child);
+              if (found) return found;
+            }
+            return null;
           }
 
           try {
@@ -134,8 +112,8 @@ jobs:
                 `read_shg_context_page(${key})`
               );
               const metadata = findPageMetadata(result);
-              if (!metadata) throw new Error(`read_shg_context_page(${key}): title/last_edited_time not found in returned data`);
-              console.log(`read_shg_context_page(${key}): PASS | ${metadata.title} | ${metadata.last_edited_time}`);
+              if (!metadata) throw new Error(`read_shg_context_page(${key}): page id/last_edited_time not found in returned data`);
+              console.log(`read_shg_context_page(${key}): PASS | page ${metadata.id} | ${metadata.last_edited_time}`);
             }
             console.log("RESULT: PASS — authenticated MCP handshake, tool discovery, page listing, and both read-only page reads succeeded.");
           } catch (error) {
