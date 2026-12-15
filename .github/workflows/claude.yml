@@ -29,7 +29,7 @@ jobs:
           if (!response.ok) throw new Error(`GitHub OIDC token request failed: HTTP ${response.status}`);
           const data = await response.json();
           if (!data.value) throw new Error('GitHub OIDC token was not returned');
-          await import('node:fs/promises').then(fs => fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${data.value}\\n`));
+          await import('node:fs/promises').then(fs => fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${data.value}\n`));
           console.log('Short-lived GitHub OIDC credential obtained (value not displayed).');
           NODE
       - name: Test SHG Notion MCP directly (read-only)
