@@ -161,6 +161,7 @@ jobs:
         run: |
           "$HOME/.local/bin/claude" mcp add --transport http --scope user shg-notion-context https://shg-google-ai-connector.hillaaron895.workers.dev/mcp --header "Authorization: Bearer ${SHG_MCP_OIDC_TOKEN}"
           echo "SHG Notion MCP registered in user scope; credential value not displayed."
+          "$HOME/.local/bin/claude" mcp list
       - name: Run Claude with read-only SHG context
         uses: anthropics/claude-code-action@v1
         with:
