@@ -18,6 +18,8 @@ jobs:
     if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini')
     runs-on: ubuntu-latest
     timeout-minutes: 1
+    outputs:
+      detected: ${{ steps.check.outputs.detected }}
     env:
       SHG_FREE_TIER_FLAG: ${{ vars.SHG_GEMINI_FREE_TIER_CONFIRMED }}
     steps:
@@ -25,7 +27,8 @@ jobs:
         id: check
         shell: bash
         run: |
-          if [ "${SHG_FREE_TIER_FLAG}" = "true" ]; then
+          normalized_flag="$(printf '%s' "${SHG_FREE_TIER_FLAG}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ "$normalized_flag" = "true" ]; then
             echo "detected=true" >> "$GITHUB_OUTPUT"
             echo "SHG_GEMINI_FREE_TIER_CONFIRMED detected: true"
           else
@@ -34,7 +37,8 @@ jobs:
           fi
 
   paused-until-free-tier-confirmed:
-    if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && vars.SHG_GEMINI_FREE_TIER_CONFIRMED != 'true'
+    needs: [diagnose-free-tier-variable]
+    if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && needs.diagnose-free-tier-variable.outputs.detected != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -61,7 +65,8 @@ jobs:
             });
 
   gemini-review:
-    if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && vars.SHG_GEMINI_FREE_TIER_CONFIRMED == 'true'
+    needs: [diagnose-free-tier-variable]
+    if: github.event.comment.user.login == 'AHill026' && contains(github.event.comment.body, '@gemini') && needs.diagnose-free-tier-variable.outputs.detected == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
