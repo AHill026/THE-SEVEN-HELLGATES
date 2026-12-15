@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   mcp-smoke-test:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 7
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 13
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -123,11 +123,139 @@ jobs:
           NODE
 
   claude-mention:
-    # Deliberately inert: do not install a floating CLI or consume a paid/unknown
-    # authorization path. Re-enable only through a separately reviewed proposal.
-    if: false
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.number == 13 &&
+      github.event.issue.pull_request != null &&
+      (contains(github.event.comment.body, '@claude') || contains(github.event.comment.body, '@Claude'))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write
     steps:
-      - name: Explain disabled state
+      - name: Check no-cost authorization guard
+        id: guard
+        shell: bash
+        env:
+          SHG_CLAUDE_FREE_TIER_FLAG: ${{ vars.SHG_CLAUDE_WIF_FREE_TIER_CONFIRMED }}
         run: |
-          echo "Claude execution is intentionally disabled pending a pinned installation method and approved no-cost authorization."
+          normalized_flag="$(printf '%s' "${SHG_CLAUDE_FREE_TIER_FLAG}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ "$normalized_flag" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Claude mention execution authorized by repository variable."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Claude mention detected, but Claude execution was skipped. Set SHG_CLAUDE_WIF_FREE_TIER_CONFIRMED=true only after confirming the Anthropic WIF service account has an approved $0 usage allowance."
+          fi
+
+      - name: Run read-only Claude mention through Anthropic WIF
+        if: steps.guard.outputs.enabled == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_MODEL_ID: ${{ vars.ANTHROPIC_MODEL_ID }}
+        with:
+          script: |
+            const required = [
+              "ANTHROPIC_FEDERATION_RULE_ID",
+              "ANTHROPIC_ORGANIZATION_ID",
+              "ANTHROPIC_SERVICE_ACCOUNT_ID",
+              "ANTHROPIC_MODEL_ID"
+            ];
+            const missing = required.filter(name => !process.env[name]?.trim());
+            if (missing.length) {
+              throw new Error(`Missing required repository variables: ${missing.join(", ")}. No Claude API request was made.`);
+            }
+
+            const oidc = await core.getIDToken("https://api.anthropic.com");
+            const exchangeBody = {
+              grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+              assertion: oidc,
+              federation_rule_id: process.env.ANTHROPIC_FEDERATION_RULE_ID,
+              organization_id: process.env.ANTHROPIC_ORGANIZATION_ID,
+              service_account_id: process.env.ANTHROPIC_SERVICE_ACCOUNT_ID
+            };
+            if (process.env.ANTHROPIC_WORKSPACE_ID?.trim()) {
+              exchangeBody.workspace_id = process.env.ANTHROPIC_WORKSPACE_ID;
+            }
+
+            const exchange = await fetch("https://api.anthropic.com/v1/oauth/token", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(exchangeBody),
+              signal: AbortSignal.timeout(20000)
+            });
+            const exchangeRaw = await exchange.text();
+            let tokenData;
+            try { tokenData = JSON.parse(exchangeRaw); }
+            catch { throw new Error(`Anthropic WIF exchange returned non-JSON HTTP ${exchange.status}. No comment was posted.`); }
+            if (!exchange.ok || typeof tokenData.access_token !== "string" || !tokenData.access_token) {
+              throw new Error(`Anthropic WIF exchange failed: HTTP ${exchange.status}. Check the federation rule, org, service account, workspace, and GitHub OIDC trust claims. No comment was posted.`);
+            }
+            core.setSecret(tokenData.access_token);
+
+            const prNumber = context.issue.number;
+            const [pr, files] = await Promise.all([
+              github.rest.pulls.get({ ...context.repo, pull_number: prNumber }),
+              github.rest.pulls.listFiles({ ...context.repo, pull_number: prNumber, per_page: 30 })
+            ]);
+            const diffContext = files.data.map(file => {
+              const patch = typeof file.patch === "string" ? file.patch.slice(0, 3500) : "[patch unavailable]";
+              return `FILE: ${file.filename}\nSTATUS: ${file.status}\nPATCH:\n${patch}`;
+            }).join("\n\n").slice(0, 18000);
+
+            const userComment = context.payload.comment.body.slice(0, 5000);
+            const prompt = [
+              "A repository collaborator mentioned @claude on this pull request.",
+              "Provide a concise, read-only engineering response grounded only in the supplied PR title, body, comment, and diff excerpts.",
+              "Do not edit files, create commits, merge, deploy, or claim tests ran.",
+              "Respect project governance: Gate 3 is CLOSED — NOT AUTHORIZED. Do not propose or initiate game implementation.",
+              "If evidence is insufficient, state exactly what is missing.",
+              "",
+              `PR TITLE: ${pr.data.title}`,
+              `PR BODY:\n${(pr.data.body || "").slice(0, 5000)}`,
+              `COMMENT:\n${userComment}`,
+              `DIFF EXCERPTS:\n${diffContext}`
+            ].join("\n");
+
+            const message = await fetch("https://api.anthropic.com/v1/messages", {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${tokenData.access_token}`,
+                "Content-Type": "application/json",
+                "anthropic-version": "2023-06-01"
+              },
+              body: JSON.stringify({
+                model: process.env.ANTHROPIC_MODEL_ID,
+                max_tokens: 1200,
+                system: "You are Claude, the read-only creative and technical QA assistant for THE SEVEN HELLGATES. Never perform or authorize implementation.",
+                messages: [{ role: "user", content: prompt }]
+              }),
+              signal: AbortSignal.timeout(90000)
+            });
+            const messageRaw = await message.text();
+            let messageData;
+            try { messageData = JSON.parse(messageRaw); }
+            catch { throw new Error(`Anthropic Messages API returned non-JSON HTTP ${message.status}. No comment was posted.`); }
+            if (!message.ok) {
+              throw new Error(`Anthropic Messages API failed: HTTP ${message.status}. No comment was posted.`);
+            }
+            const answer = (messageData.content || [])
+              .filter(part => part.type === "text" && typeof part.text === "string")
+              .map(part => part.text.trim())
+              .filter(Boolean)
+              .join("\n\n");
+            if (!answer) throw new Error("Claude returned no text. No comment was posted.");
+
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: prNumber,
+              body: `### Claude — read-only review\n\n${answer}\n\n---\n*Automated response. No repository files were modified.*`
+            });
+            core.info("Claude mention response posted. No files were modified.");
