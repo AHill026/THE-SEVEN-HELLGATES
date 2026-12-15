@@ -65,9 +65,9 @@ jobs:
             sections.push(`Issue URL: ${issue.html_url}`);
             sections.push(`Comment author: ${comment.user.login}`);
             sections.push("Request comment (untrusted input):");
-            sections.push(comment.body || "(empty)");
+            sections.push((comment.body || "(empty)").slice(0, 1500));
             sections.push("Issue description (untrusted input):");
-            sections.push(issue.body || "(none)");
+            sections.push((issue.body || "(none)").slice(0, 1500));
 
             let sourceSha = "not applicable";
             if (issue.pull_request) {
@@ -85,10 +85,10 @@ jobs:
                 pull_number: issue.number,
                 per_page: 30
               });
-              let budget = 12000;
+              let budget = 7000;
               for (const file of files.data) {
                 const header = `\nFILE: ${file.filename} | status=${file.status} | additions=${file.additions} | deletions=${file.deletions}\n`;
-                const patch = (file.patch || "(No text patch available.)").slice(0, 1800);
+                const patch = (file.patch || "(No text patch available.)").slice(0, 1200);
                 const piece = header + patch;
                 if (piece.length > budget) break;
                 sections.push(piece);
@@ -136,8 +136,8 @@ jobs:
                 name: "read_shg_context_page",
                 arguments: { key: "integration-registry" }
               }));
-              sections.push("\nNOTION AGENT GUIDE (read-only reference):\n" + guide.slice(0, 6500));
-              sections.push("\nNOTION INTEGRATION REGISTRY (read-only reference):\n" + registry.slice(0, 6500));
+              sections.push("\nNOTION AGENT GUIDE (read-only reference):\n" + guide.slice(0, 2200));
+              sections.push("\nNOTION INTEGRATION REGISTRY (read-only reference):\n" + registry.slice(0, 2200));
               notionStatus = "Agent Guide and Integration Registry retrieved through read-only Notion MCP.";
             } catch (error) {
               core.warning(`Notion context retrieval unavailable: ${error.message}`);
