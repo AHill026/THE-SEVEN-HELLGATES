@@ -136,13 +136,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Obtain short-lived GitHub OIDC token for SHG MCP
+        run: |
+          node --input-type=module <<'NODE'
+          const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const separator = requestUrl.includes('?') ? '&' : '?';
+          const response = await fetch(requestUrl + separator + 'audience=shg-google-ai-connector', {
+            headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }
+          });
+          if (!response.ok) throw new Error(`GitHub OIDC token request failed: HTTP ${response.status}`);
+          const payload = await response.json();
+          if (!payload.value) throw new Error('GitHub OIDC token was not returned');
+          const fs = await import('node:fs/promises');
+          await fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${payload.value}\\n`);
+          console.log('Short-lived GitHub OIDC credential obtained; value not displayed.');
+          NODE
       - name: Run Claude with read-only SHG context
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: |
             --permission-mode plan
-            --mcp-config '{"mcpServers":{"shg-notion-context":{"type":"http","url":"https://shg-google-ai-connector.hillaaron895.workers.dev/mcp","headers":{"Authorization":"Bearer ${{ secrets.SHG_CONNECTOR_TOKEN }}"}}}}'
+            --mcp-config '{"mcpServers":{"shg-notion-context":{"type":"http","url":"https://shg-google-ai-connector.hillaaron895.workers.dev/mcp","headers":{"Authorization":"Bearer ${{ env.SHG_MCP_OIDC_TOKEN }}"}}}}'
             --allowedTools "mcp__shg-notion-context__list_shg_context_pages,mcp__shg-notion-context__read_shg_context_page"
             --disallowedTools "Edit,Write,Bash,NotebookEditCell,Replace"
             --append-system-prompt "SHG governance: Treat the connected Notion pages as read-only reference context. Never edit files, run shell commands, create commits, push branches, modify pull requests, merge, deploy, or change game assets. Use only the two explicitly allowed SHG context tools when requested. Report evidence, assumptions, and unresolved questions separately. Gate 3 remains CLOSED unless the Project Lead explicitly changes it outside this workflow."
