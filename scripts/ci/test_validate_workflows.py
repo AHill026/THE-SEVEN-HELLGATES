@@ -112,7 +112,7 @@ jobs:
   build:
     steps:
       - name: harmless
-        run: echo "the comment says uses: actions/checkout@v4"
+        run: 'echo "the comment says uses: actions/checkout@v4"'
 """
         self.assertEqual(inspect_workflow("fixture.yml", content), [])
 
