@@ -16,6 +16,16 @@ steps:
 """
         self.assertEqual(inspect_workflow("fixture.yml", content), [])
 
+    def test_short_commit_sha_fails(self):
+        content = """
+permissions:
+  contents: read
+steps:
+  - name: checkout
+    uses: actions/checkout@11d5960a326750d5838078e36cf38b85af67726
+"""
+        self.assertTrue(any("not pinned" in e for e in inspect_workflow("fixture.yml", content)))
+
     def test_local_action_reference_passes(self):
         content = """
 permissions:
