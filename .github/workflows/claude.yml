@@ -123,67 +123,11 @@ jobs:
           NODE
 
   claude-mention:
-    # Paused to preserve the $0 budget; re-enable only after a valid no-cost auth path is approved.
+    # Deliberately inert: do not install a floating CLI or consume a paid/unknown
+    # authorization path. Re-enable only through a separately reviewed proposal.
     if: false
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: write
-      id-token: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - name: Obtain short-lived GitHub OIDC token for SHG MCP
+      - name: Explain disabled state
         run: |
-          node --input-type=module <<'NODE'
-          const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
-          const separator = requestUrl.includes('?') ? '&' : '?';
-          const response = await fetch(requestUrl + separator + 'audience=shg-google-ai-connector', {
-            headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }
-          });
-          if (!response.ok) throw new Error(`GitHub OIDC token request failed: HTTP ${response.status}`);
-          const payload = await response.json();
-          if (!payload.value) throw new Error('GitHub OIDC token was not returned');
-          const fs = await import('node:fs/promises');
-          await fs.appendFile(process.env.GITHUB_ENV, `SHG_MCP_OIDC_TOKEN=${payload.value}` + String.fromCharCode(10));
-          console.log('Short-lived GitHub OIDC credential obtained; value not displayed.');
-          NODE
-      - name: Install Claude Code CLI
-        run: |
-          curl -fsSL https://claude.ai/install.sh | bash
-          "$HOME/.local/bin/claude" --version
-      - name: Register SHG MCP in Claude user scope
-        run: |
-          "$HOME/.local/bin/claude" mcp add --transport http --scope user shg-notion-context https://shg-google-ai-connector.hillaaron895.workers.dev/mcp --header "Authorization: Bearer ${SHG_MCP_OIDC_TOKEN}"
-          echo "SHG Notion MCP registered in user scope; credential value not displayed."
-          "$HOME/.local/bin/claude" mcp list
-      - name: Verify Claude OAuth access (minimal preflight)
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          set +e
-          output=$( "$HOME/.local/bin/claude" -p "Reply exactly with: SHG_CLAUDE_PREFLIGHT_OK" --output-format text 2>&1 )
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            printf '%s\\n' "$output" | sed -E 's/(sk-ant-[A-Za-z0-9_-]+)/[REDACTED]/g' | tail -n 25
-            exit "$status"
-          fi
-          if [ "$output" != "SHG_CLAUDE_PREFLIGHT_OK" ]; then
-            echo "Claude OAuth preflight returned an unexpected response."
-            exit 1
-          fi
-          echo "Claude OAuth preflight: PASS"
-      - name: Run Claude with read-only SHG context
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          path_to_claude_code_executable: /home/runner/.local/bin/claude
-          claude_args: |
-            --permission-mode plan
-            --allowedTools "mcp__shg-notion-context__list_shg_context_pages,mcp__shg-notion-context__read_shg_context_page"
-            --disallowedTools "Edit,Write,Bash,NotebookEditCell,Replace"
-            --append-system-prompt "SHG governance: Treat the connected Notion pages as read-only reference context. Never edit files, run shell commands, create commits, push branches, modify pull requests, merge, deploy, or change game assets. Use only the two explicitly allowed SHG context tools when requested. Report evidence, assumptions, and unresolved questions separately. Gate 3 remains CLOSED unless the Project Lead explicitly changes it outside this workflow."
+          echo "Claude execution is intentionally disabled pending a pinned installation method and approved no-cost authorization."
