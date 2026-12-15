@@ -40,7 +40,7 @@ jobs:
             echo "::error::Official Godot 4.3 SHA-512 manifest did not contain a valid checksum for the Linux x86_64 archive."
             exit 1
           fi
-          printf '%s  %s\\n' "$EXPECTED_SHA512" "$ARCHIVE" | sha512sum --check -
+          printf '%s  %s\n' "$EXPECTED_SHA512" "$ARCHIVE" | sha512sum --check -
           echo "Godot 4.3 archive SHA-512 verification: PASS"
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/godot"
           GODOT_BIN="$(find "$RUNNER_TEMP/godot" -maxdepth 1 -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
