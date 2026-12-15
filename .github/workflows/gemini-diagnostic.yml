@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   diagnostic:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -110,4 +111,7 @@ jobs:
             if (typeof data?.text !== "string" || !data.text.trim()) {
               throw new Error("Gemini returned an empty response. No content was published.");
             }
-            core.info("Gemini generation passed: non-empty response received. Response content was not logged or published.");
+            if (data.text.trim() !== "SHG_DIAGNOSTIC_OK") {
+              throw new Error("Gemini diagnostic marker mismatch. No content was published.");
+            }
+            core.info("Gemini generation passed: exact diagnostic marker received. Response content was not logged or published.");
