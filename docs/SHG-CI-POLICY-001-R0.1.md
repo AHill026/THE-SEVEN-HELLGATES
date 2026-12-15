@@ -24,7 +24,7 @@ This approved policy does not modify that ruleset or add required checks. Any fu
 ### Phase A — Repository/workflow hygiene
 
 Candidate required check after it exists and passes repeatedly:
-- `SHG Workflow Validation / validate`: validate workflow YAML syntax, action reference pinning, least-privilege permission declarations, and prohibited secret exposure patterns.
+- `validate` (workflow: `SHG Workflow Validation`): validate workflow YAML syntax, action reference pinning, least-privilege permission declarations, and prohibited secret exposure patterns.
 
 This check must be deterministic, run without external API credentials, and avoid invoking AI services or game builds.
 
