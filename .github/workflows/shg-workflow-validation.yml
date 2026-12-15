@@ -31,6 +31,12 @@ jobs:
           set -euo pipefail
           ruby -e 'require "yaml"; files = Dir.glob(".github/workflows/*.{yml,yaml}").sort; abort "No workflow files found" if files.empty?; files.each { |path| YAML.parse_file(path); puts "PASS: YAML syntax #{path}" }'
 
+      - name: Test workflow policy validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+
       - name: Check workflow policy
         shell: bash
         run: |
