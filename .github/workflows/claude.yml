@@ -15,7 +15,9 @@ permissions:
 
 jobs:
   mcp-smoke-test:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 13
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.action == 'opened' || github.event.action == 'synchronize')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -89,7 +91,7 @@ jobs:
             const initialized = await rpc("initialize", {
               protocolVersion: "2025-03-26",
               capabilities: {},
-              clientInfo: { name: "shg-pr13-mcp-smoke-test", version: "1.0.0" }
+              clientInfo: { name: "shg-mcp-smoke-test", version: "1.0.0" }
             });
             if (!initialized?.serverInfo?.name) throw new Error("initialize: serverInfo missing");
             console.log(`MCP initialize: PASS (${initialized.serverInfo.name})`);
