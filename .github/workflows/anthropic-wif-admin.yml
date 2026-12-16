@@ -117,26 +117,23 @@ jobs:
             parse_response "Anthropic GET $endpoint" "$raw"
           }
 
-          issuers="$(api_get '/v1/organizations/federation_issuers?limit=100')"
-          rules="$(api_get '/v1/organizations/federation_rules?limit=100')"
-          service_accounts="$(api_get '/v1/organizations/service_accounts?limit=100')"
+          # Run exactly one read-only organization-context GET after token exchange.
+          organization="$(api_get '/v1/organizations/me')"
+          organization_id="$(jq -er '.id // error("Organization response did not include an id")' <<<"$organization")"
+          organization_name="$(jq -er '.name // error("Organization response did not include a name")' <<<"$organization")"
+
+          echo "Organization lookup: SUCCESS"
+          echo "Resolved organization ID: $organization_id"
+          echo "Resolved organization name: $organization_name"
 
           {
-            echo "## Anthropic WIF inventory (read-only)"
+            echo "## Anthropic WIF organization-context diagnostic (read-only)"
             echo
-            echo "Organization: `$ANTHROPIC_ORGANIZATION_ID`"
-            echo "Workspace: `$ANTHROPIC_WORKSPACE_ID`"
+            echo "HTTP status: 200"
+            echo "Resolved organization ID: `$organization_id`"
+            echo "Resolved organization name: $organization_name"
             echo
-            echo "### Federation issuers"
-            jq -c '[.data[] | {id, name, issuer_url, archived_at}]' <<<"$issuers"
-            echo
-            echo "### Federation rules"
-            jq -c '[.data[] | {id, name, issuer_id, oauth_scope, match, target, applies_to_all_workspaces, workspace_id, description, archived_at}]' <<<"$rules"
-            echo
-            echo "### Service accounts"
-            jq -c '[.data[] | {id, name, organization_role, archived_at}]' <<<"$service_accounts"
-            echo
-            echo "> Read-only inventory only. No resources were created, updated, or archived. Lists are limited to the first 100 records per resource type."
+            echo "> Exactly one read-only organization GET was made after OAuth token exchange. No inventory, write, deployment, or Claude Messages API request was made."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "WIF token exchange and read-only audit completed. No Claude Messages API request was made."
+          echo "WIF token exchange and single organization-context diagnostic completed."
