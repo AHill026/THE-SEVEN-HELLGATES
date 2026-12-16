@@ -98,6 +98,15 @@ jobs:
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
 
+          # Log only non-secret token metadata for authorization diagnostics.
+          granted_scope="$(jq -r '.scope // "not returned"' <<<"$exchange_response")"
+          token_type="$(jq -r '.token_type // "not returned"' <<<"$exchange_response")"
+          expires_in="$(jq -r '.expires_in // "not returned"' <<<"$exchange_response")"
+          echo "Anthropic OAuth token exchange: SUCCESS"
+          echo "Granted OAuth scope: $granted_scope"
+          echo "Token type: $token_type"
+          echo "Token lifetime (seconds): $expires_in"
+
           api_get() {
             local endpoint="$1"
             local raw
