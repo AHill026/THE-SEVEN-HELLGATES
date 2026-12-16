@@ -66,7 +66,7 @@ jobs:
               if jq -e . >/dev/null 2>&1 <<<"$body"; then
                 jq -c '{type, error, request_id}' <<<"$body"
               else
-                printf '%s\n' "${body:0:1000}"
+                printf '%s\n' "Non-JSON error response omitted; inspect the endpoint label and HTTP status."
               fi
               return 1
             fi
