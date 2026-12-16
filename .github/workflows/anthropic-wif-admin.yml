@@ -121,7 +121,28 @@ jobs:
             parse_response "Anthropic GET $endpoint" "$raw"
           }
 
-          # Exactly one read-only GET: list service accounts and check for the confirmed ID.
+          # First, resolve the organization associated with this exact short-lived WIF token.
+          # Compare its returned ID with the configured organization ID; do not print the organization name.
+          organization_info="$(api_get "/v1/organizations/me")"
+          resolved_organization_id="$(jq -er '.id | strings' <<<"$organization_info")"
+          if [[ "$resolved_organization_id" != "$ANTHROPIC_ORGANIZATION_ID" ]]; then
+            echo "::error::The WIF token resolved to an organization ID different from ANTHROPIC_ORGANIZATION_ID; service-account listing was not attempted." >&2
+            {
+              echo "## Anthropic WIF organization-context diagnostic (read-only)"
+              echo
+              echo "Organization context: MISMATCH"
+              echo "Configured organization ID: `$ANTHROPIC_ORGANIZATION_ID`"
+              echo "Resolved organization ID: `$resolved_organization_id`"
+              echo "Service-account list: not attempted because organization context did not match."
+              echo
+              echo "> Only the read-only GET /v1/organizations/me was made after OAuth token exchange. No resource was created, updated, archived, or deleted."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          echo "WIF token organization context matches configured organization ID."
+
+          # Second read-only GET: list service accounts and check for the confirmed ID.
           # Authorization values are never printed; the summary records the request headers with Bearer redacted.
           service_accounts="$(api_get "/v1/organizations/service_accounts?limit=100")"
           account_count="$(jq -er '.data | length' <<<"$service_accounts")"
@@ -134,17 +155,19 @@ jobs:
           echo "Additional pages indicated: $has_more"
 
           {
-            echo "## Anthropic WIF service-account list diagnostic (read-only)"
+            echo "## Anthropic WIF organization-context and service-account diagnostic (read-only)"
             echo
-            echo "HTTP status: 200"
             echo "UTC timestamp: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            echo "Request: GET /v1/organizations/service_accounts?limit=100"
+            echo "Organization context: MATCH"
+            echo "Configured and resolved organization IDs match."
+            echo "Read-only request 1: GET /v1/organizations/me — HTTP 200"
+            echo "Read-only request 2: GET /v1/organizations/service_accounts?limit=100 — HTTP 200"
             echo "Headers sent: anthropic-version: 2026-10-21; authorization: Bearer [REDACTED]"
             echo "Service accounts returned: $account_count"
             echo "Confirmed service-account ID present on first page: $target_found"
             echo "Additional pages indicated: $has_more"
             echo
-            echo "> Exactly one read-only organization API GET was made after OAuth token exchange. No individual lookup, write, deployment, or Claude Messages API request was made."
+            echo "> Exactly two read-only organization API GET requests were made after OAuth token exchange. No resource was created, updated, archived, or deleted; no deployment or Claude Messages API request was made."
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "WIF token exchange and single service-account list diagnostic completed."
