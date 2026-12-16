@@ -50,8 +50,6 @@ jobs:
 
       - name: Exchange identity token and inventory WIF configuration
         shell: bash
-        env:
-          ANTHROPIC_GITHUB_OIDC_TOKEN: ${{ env.ANTHROPIC_GITHUB_OIDC_TOKEN }}
         run: |
           set -euo pipefail
 
