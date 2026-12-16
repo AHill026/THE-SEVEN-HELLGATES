@@ -121,24 +121,30 @@ jobs:
             parse_response "Anthropic GET $endpoint" "$raw"
           }
 
-          # Exactly one read-only GET: retrieve the explicitly targeted service account.
-          service_account="$(api_get "/v1/organizations/service_accounts/$ANTHROPIC_SERVICE_ACCOUNT_ID")"
-          resolved_service_account_id="$(jq -er '.id // error("Service-account response did not include an id")' <<<"$service_account")"
-          if [[ "$resolved_service_account_id" != "$ANTHROPIC_SERVICE_ACCOUNT_ID" ]]; then
-            echo "::error::Anthropic returned a different service-account identifier."
-            exit 1
-          fi
+          # Exactly one read-only GET: list service accounts and check for the confirmed ID.
+          # Authorization values are never printed; the summary records the request headers with Bearer redacted.
+          service_accounts="$(api_get "/v1/organizations/service_accounts?limit=100")"
+          account_count="$(jq -er '.data | length' <<<"$service_accounts")"
+          target_found="$(jq -er --arg id "$ANTHROPIC_SERVICE_ACCOUNT_ID" 'any(.data[]?; .id == $id)' <<<"$service_accounts")"
+          has_more="$(jq -r '.has_more // false' <<<"$service_accounts")"
 
-          echo "Service-account authorization lookup: SUCCESS"
-          echo "Resolved service-account ID: $resolved_service_account_id"
+          echo "Service-account list request: SUCCESS"
+          echo "Service accounts returned: $account_count"
+          echo "Confirmed service-account ID present on first page: $target_found"
+          echo "Additional pages indicated: $has_more"
 
           {
-            echo "## Anthropic WIF service-account authorization diagnostic (read-only)"
+            echo "## Anthropic WIF service-account list diagnostic (read-only)"
             echo
             echo "HTTP status: 200"
-            echo "Resolved service-account ID: `$resolved_service_account_id`"
+            echo "UTC timestamp: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "Request: GET /v1/organizations/service_accounts?limit=100"
+            echo "Headers sent: anthropic-version: 2026-10-21; authorization: Bearer [REDACTED]"
+            echo "Service accounts returned: $account_count"
+            echo "Confirmed service-account ID present on first page: $target_found"
+            echo "Additional pages indicated: $has_more"
             echo
-            echo "> Exactly one read-only service-account GET was made after OAuth token exchange. No inventory, write, deployment, or Claude Messages API request was made."
+            echo "> Exactly one read-only organization API GET was made after OAuth token exchange. No individual lookup, write, deployment, or Claude Messages API request was made."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "WIF token exchange and single service-account authorization diagnostic completed."
+          echo "WIF token exchange and single service-account list diagnostic completed."
