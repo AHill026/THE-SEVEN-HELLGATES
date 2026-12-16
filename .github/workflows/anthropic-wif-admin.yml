@@ -48,12 +48,32 @@ jobs:
             core.setSecret(token);
             core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
 
-      - name: Exchange identity token and inventory WIF configuration
+      - name: Diagnose WIF exchange and read-only inventory
         shell: bash
         run: |
           set -euo pipefail
 
-          exchange_response="$(curl --fail-with-body --silent --show-error \
+          # Parse the final HTTP status without printing successful response bodies.
+          # On errors, expose only structured error metadata, never credentials.
+          parse_response() {
+            local label="$1"
+            local raw="$2"
+            local status body
+            status="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
+            if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
+              echo "::error::$label returned HTTP $status"
+              if jq -e . >/dev/null 2>&1 <<<"$body"; then
+                jq -c '{type, error, request_id}' <<<"$body"
+              else
+                printf '%s\n' "${body:0:1000}"
+              fi
+              return 1
+            fi
+            printf '%s' "$body"
+          }
+
+          exchange_raw="$(curl --silent --show-error -w $'\n%{http_code}' \
             https://api.anthropic.com/v1/oauth/token \
             -H 'content-type: application/json' \
             --data-binary @- <<JSON
@@ -66,15 +86,19 @@ jobs:
           }
           JSON
           )"
+          exchange_response="$(parse_response "Anthropic OAuth token exchange" "$exchange_raw")"
 
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
 
           api_get() {
-            curl --fail-with-body --silent --show-error \
-              "https://api.anthropic.com$1" \
+            local endpoint="$1"
+            local raw
+            raw="$(curl --silent --show-error -w $'\n%{http_code}' \
+              "https://api.anthropic.com$endpoint" \
               -H "authorization: Bearer $access_token" \
-              -H 'anthropic-version: 2026-10-21'
+              -H 'anthropic-version: 2026-10-21')"
+            parse_response "Anthropic GET $endpoint" "$raw"
           }
 
           issuers="$(api_get '/v1/organizations/federation_issuers?limit=100')"
