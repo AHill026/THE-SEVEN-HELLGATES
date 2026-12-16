@@ -12,7 +12,9 @@ class WifAdminProbePolicyTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = WORKFLOW_PATH.read_text(encoding="utf-8")
         cls.document = parse_yaml(cls.source)
-        cls.events = cls.document.get("on", cls.document.get(True, {}))
+        # Ruby's YAML 1.1 parser treats the unquoted GitHub key "on" as boolean
+        # true; JSON serialization exposes that key as the string "true".
+        cls.events = cls.document.get("on", cls.document.get("true", {}))
         cls.jobs = cls.document.get("jobs", {})
 
     def test_manual_dispatch_only(self):
