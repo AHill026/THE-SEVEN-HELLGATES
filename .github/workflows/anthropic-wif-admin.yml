@@ -1,0 +1,101 @@
+name: Anthropic WIF Admin Read-Only Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: anthropic-wif-admin-readonly
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-only federation inventory
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+    steps:
+      - name: Validate required repository variables
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing repository variable: $name"
+              exit 1
+            fi
+          done
+          if [[ "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" != fdrl_* ]]; then
+            echo "::error::The admin federation rule variable must contain an fdrl_ identifier."
+            exit 1
+          fi
+          if [[ "$ANTHROPIC_SERVICE_ACCOUNT_ID" != svac_* ]]; then
+            echo "::error::The service-account variable must contain an svac_ identifier."
+            exit 1
+          fi
+
+      - name: Mint GitHub OIDC token for Anthropic
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const token = await core.getIDToken('https://api.anthropic.com');
+            core.setSecret(token);
+            core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
+
+      - name: Exchange identity token and inventory WIF configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          exchange_response="$(curl --fail-with-body --silent --show-error \
+            https://api.anthropic.com/v1/oauth/token \
+            -H 'content-type: application/json' \
+            --data-binary @- <<JSON
+          {
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
+            "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
+            "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
+            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID"
+          }
+          JSON
+          )"
+
+          access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
+          echo "::add-mask::$access_token"
+
+          api_get() {
+            curl --fail-with-body --silent --show-error \
+              "https://api.anthropic.com$1" \
+              -H "authorization: Bearer $access_token" \
+              -H 'anthropic-version: 2026-10-21'
+          }
+
+          issuers="$(api_get '/v1/organizations/federation_issuers?limit=100')"
+          rules="$(api_get '/v1/organizations/federation_rules?limit=100')"
+          service_accounts="$(api_get '/v1/organizations/service_accounts?limit=100')"
+
+          {
+            echo "## Anthropic WIF inventory (read-only)"
+            echo
+            echo "Organization: `$ANTHROPIC_ORGANIZATION_ID`"
+            echo
+            echo "### Federation issuers"
+            jq -c '[.data[] | {id, name, issuer_url, archived_at}]' <<<"$issuers"
+            echo
+            echo "### Federation rules"
+            jq -c '[.data[] | {id, name, issuer_id, oauth_scope, match, target, applies_to_all_workspaces, workspace_id, description, archived_at}]' <<<"$rules"
+            echo
+            echo "### Service accounts"
+            jq -c '[.data[] | {id, name, organization_role, archived_at}]' <<<"$service_accounts"
+            echo
+            echo "> Read-only inventory only. No resources were created, updated, or archived. Lists are limited to the first 100 records per resource type."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "WIF read-only audit completed. No Claude Messages API request was made."
