@@ -65,15 +65,15 @@ jobs:
             local label="$1"
             local raw="$2"
             local status body
-            status="${raw##*$'\\n'}"
-            body="${raw%$'\\n'*}"
+            status="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
 
             if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
-              printf '::error::%s returned HTTP %s\\n' "$label" "${status:-unknown}" >&2
+              printf '::error::%s returned HTTP %s\n' "$label" "${status:-unknown}" >&2
               if jq -e . >/dev/null 2>&1 <<<"$body"; then
                 jq -c '{type, error_type: .error.type, request_id, error_code: .error.details.error_code}' <<<"$body" >&2
               else
-                printf '%s\\n' "Non-JSON error response omitted; raw response was not logged." >&2
+                printf '%s\n' "Non-JSON error response omitted; raw response was not logged." >&2
               fi
               return 1
             fi
@@ -81,9 +81,9 @@ jobs:
             printf '%s' "$body"
           }
 
-          exchange_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\\n%{http_code}' \\
-            https://api.anthropic.com/v1/oauth/token \\
-            -H 'content-type: application/json' \\
+          exchange_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+            https://api.anthropic.com/v1/oauth/token \
+            -H 'content-type: application/json' \
             --data-binary @- <<JSON
           {
             "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -103,9 +103,9 @@ jobs:
           api_get() {
             local endpoint="$1"
             local raw
-            raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\\n%{http_code}' \\
-              "https://api.anthropic.com$endpoint" \\
-              -H "authorization: Bearer $access_token" \\
+            raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+              "https://api.anthropic.com$endpoint" \
+              -H "authorization: Bearer $access_token" \
               -H 'anthropic-version: 2026-10-21')"
             parse_response "Anthropic GET $endpoint" "$raw"
           }
