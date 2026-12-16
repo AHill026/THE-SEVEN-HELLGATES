@@ -20,12 +20,13 @@ jobs:
       ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     steps:
       - name: Validate required repository variables
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID; do
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing repository variable: $name"
               exit 1
@@ -39,6 +40,10 @@ jobs:
             echo "::error::The service-account variable must contain an svac_ identifier."
             exit 1
           fi
+          if [[ "$ANTHROPIC_WORKSPACE_ID" != wrkspc_* ]]; then
+            echo "::error::The workspace variable must contain a wrkspc_ identifier."
+            exit 1
+          fi
 
       - name: Mint GitHub OIDC token for Anthropic
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -48,55 +53,59 @@ jobs:
             core.setSecret(token);
             core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
 
-      - name: Diagnose WIF exchange and read-only inventory
+      - name: Exchange OIDC token and run read-only inventory
         shell: bash
         run: |
           set -euo pipefail
 
-          # Parse the final HTTP status without printing successful response bodies.
-          # On errors, expose only structured error metadata, never credentials.
+          # Successful response bodies go to stdout for parsing.
+          # Error diagnostics go to stderr so command substitution cannot swallow them.
+          # Never print assertions, access tokens, or raw API response bodies.
           parse_response() {
             local label="$1"
             local raw="$2"
             local status body
-            status="${raw##*$'\n'}"
-            body="${raw%$'\n'*}"
+            status="${raw##*$'\\n'}"
+            body="${raw%$'\\n'*}"
+
             if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
-              echo "::error::$label returned HTTP $status"
+              printf '::error::%s returned HTTP %s\\n' "$label" "${status:-unknown}" >&2
               if jq -e . >/dev/null 2>&1 <<<"$body"; then
-                jq -c '{type, error_type: .error.type, request_id}' <<<"$body"
+                jq -c '{type, error_type: .error.type, request_id, error_code: .error.details.error_code}' <<<"$body" >&2
               else
-                printf '%s\n' "Non-JSON error response omitted; inspect the endpoint label and HTTP status."
+                printf '%s\\n' "Non-JSON error response omitted; raw response was not logged." >&2
               fi
               return 1
             fi
+
             printf '%s' "$body"
           }
 
-          exchange_raw="$(curl --silent --show-error -w $'\n%{http_code}' \
-            https://api.anthropic.com/v1/oauth/token \
-            -H 'content-type: application/json' \
+          exchange_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\\n%{http_code}' \\
+            https://api.anthropic.com/v1/oauth/token \\
+            -H 'content-type: application/json' \\
             --data-binary @- <<JSON
           {
             "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
             "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
             "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
             "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
-            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID"
+            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID",
+            "workspace_id": "$ANTHROPIC_WORKSPACE_ID"
           }
           JSON
           )"
-          exchange_response="$(parse_response "Anthropic OAuth token exchange" "$exchange_raw")"
 
+          exchange_response="$(parse_response "Anthropic OAuth token exchange" "$exchange_raw")"
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
 
           api_get() {
             local endpoint="$1"
             local raw
-            raw="$(curl --silent --show-error -w $'\n%{http_code}' \
-              "https://api.anthropic.com$endpoint" \
-              -H "authorization: Bearer $access_token" \
+            raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\\n%{http_code}' \\
+              "https://api.anthropic.com$endpoint" \\
+              -H "authorization: Bearer $access_token" \\
               -H 'anthropic-version: 2026-10-21')"
             parse_response "Anthropic GET $endpoint" "$raw"
           }
@@ -109,6 +118,7 @@ jobs:
             echo "## Anthropic WIF inventory (read-only)"
             echo
             echo "Organization: `$ANTHROPIC_ORGANIZATION_ID`"
+            echo "Workspace: `$ANTHROPIC_WORKSPACE_ID`"
             echo
             echo "### Federation issuers"
             jq -c '[.data[] | {id, name, issuer_url, archived_at}]' <<<"$issuers"
@@ -122,4 +132,4 @@ jobs:
             echo "> Read-only inventory only. No resources were created, updated, or archived. Lists are limited to the first 100 records per resource type."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "WIF read-only audit completed. No Claude Messages API request was made."
+          echo "WIF token exchange and read-only audit completed. No Claude Messages API request was made."
