@@ -19,29 +19,28 @@ jobs:
     env:
       ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
       ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     steps:
       - name: Validate required repository variables
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_WORKSPACE_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing repository variable: $name"
               exit 1
             fi
           done
-          if [[ "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" != fdrl_* ]]; then
-            echo "::error::The admin federation rule variable must contain an fdrl_ identifier."
+          if [[ ! "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" =~ ^fdrl_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The admin federation rule variable is not a well-formed fdrl_ identifier."
             exit 1
           fi
-          if [[ "$ANTHROPIC_SERVICE_ACCOUNT_ID" != svac_* ]]; then
-            echo "::error::The service-account variable must contain an svac_ identifier."
+          if [[ ! "$ANTHROPIC_ORGANIZATION_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::The organization variable is not a well-formed UUID."
             exit 1
           fi
-          if [[ "$ANTHROPIC_WORKSPACE_ID" != wrkspc_* ]]; then
-            echo "::error::The workspace variable must contain a wrkspc_ identifier."
+          if [[ ! "$ANTHROPIC_WORKSPACE_ID" =~ ^wrkspc_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The workspace variable is not a well-formed wrkspc_ identifier."
             exit 1
           fi
 
@@ -71,7 +70,7 @@ jobs:
             if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
               printf '::error::%s returned HTTP %s\n' "$label" "${status:-unknown}" >&2
               if jq -e . >/dev/null 2>&1 <<<"$body"; then
-                jq -c '{type, error_type: .error.type, request_id, error_code: .error.details.error_code}' <<<"$body" >&2
+                jq -c '{type, error_type: .error.type, request_id, error_code: .error.details.error_code, error_message: ((.error.message // .message // "No message supplied") | tostring | .[0:300] | gsub("sk-ant-[A-Za-z0-9_-]+"; "[REDACTED]") | gsub("eyJ[A-Za-z0-9_.-]+"; "[REDACTED]"))}' <<<"$body" >&2
               else
                 printf '%s\n' "Non-JSON error response omitted; raw response was not logged." >&2
               fi
@@ -90,7 +89,6 @@ jobs:
             "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
             "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
             "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
-            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID",
             "workspace_id": "$ANTHROPIC_WORKSPACE_ID"
           }
           JSON
