@@ -94,21 +94,36 @@ jobs:
           exchange_response="${exchange_raw%$'\n'*}"
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
-          granted_scope="$(jq -er '.scope | select(type == "string" and length > 0) // error("Token exchange did not return a scope")' <<<"$exchange_response")"
-
-          if [[ "$granted_scope" != "org:admin" ]]; then
-            scope_display="$(jq -nr --arg scope "$granted_scope" '$scope | tojson')"
-            printf '::error::The federation rule granted scope %s; listing organization federation issuers requires org:admin. Update the Anthropic rule scope and ensure its target service account has the admin role.\n' "$scope_display" >&2
+          scope_type="$(jq -r 'if has("scope") then (.scope | type) else "missing" end' <<<"$exchange_response")"
+          if [[ "$scope_type" != "string" ]]; then
+            echo "::error::Anthropic token exchange succeeded but did not return a string OAuth scope; the federation issuer request was not attempted." >&2
             {
               echo "## Anthropic WIF admin probe"
               echo
               echo "- Token exchange: HTTP $exchange_status"
-              echo "- Granted OAuth scope: \`$scope_display\`"
-              echo "- Federation issuer list: not attempted; endpoint requires \`org:admin\`."
+              echo "- Granted OAuth scope: unavailable (response field missing or not a string)"
+              echo "- Federation issuer list: not attempted because the granted scope could not be verified."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "Granted OAuth scope: $granted_scope"
+          granted_scope="$(jq -r '.scope' <<<"$exchange_response")"
+          scope_display="$(jq -nr --arg scope "$granted_scope" '$scope | tojson')"
+
+          # OAuth scope values are space-delimited; org:admin may be one of several granted scopes.
+          if [[ " $granted_scope " != *" org:admin "* ]]; then
+            printf '::error::Anthropic granted OAuth scope %s, which does not include org:admin. The federation issuer list request was not attempted. Check the federation rule scope and confirm the target service account remains Admin; no role or Console changes are performed by this workflow.\n' "$scope_display" >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: `$scope_display`"
+              echo "- Federation issuer list: not attempted; granted scope does not include `org:admin`."
+              echo "- Configuration guidance: inspect the federation rule's configured scope and verify the already-established Admin service-account role; this workflow does not change either setting."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Granted OAuth scope includes org:admin: $scope_display"
+
 
           endpoint='/v1/organizations/federation_issuers?limit=1'
           probe_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
@@ -132,7 +147,7 @@ jobs:
           if [[ ! "$probe_status" =~ ^2[0-9][0-9]$ ]]; then
             report_error "Anthropic GET $endpoint" "$probe_raw"
             if [[ "$probe_status" == "404" ]]; then
-              echo "::error::The token has org:admin scope, but Anthropic returned 404 for the organization endpoint. Verify the organization ID and federation rule in the Anthropic Console; include the request_id above when contacting Anthropic support." >&2
+              echo "::error::The token has org:admin scope, but Anthropic returned 404. This does not establish a scope failure. Verify the configured organization ID and federation-rule-to-organization association, then ask Anthropic Support to confirm the supported endpoint/API version; include the request_id above. The service-account Admin role was already verified and no permission changes are recommended by this diagnostic." >&2
             fi
             exit 1
           fi
