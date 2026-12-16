@@ -13,34 +13,39 @@ concurrency:
 
 jobs:
   audit:
-    name: Read-only federation inventory
+    name: Read-only service-account authorization diagnostic
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     env:
       ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01Hez2gg9nHAr3Kx43mEZvZp
+      ANTHROPIC_WORKSPACE_ID: wrkspc_01SCoCcQB9R4g8sizG7Ceqnm
     steps:
-      - name: Validate required repository variables
+      - name: Validate required diagnostic identifiers
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_WORKSPACE_ID; do
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing repository variable: $name"
+              echo "::error::Missing diagnostic identifier: $name"
               exit 1
             fi
           done
           if [[ ! "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" =~ ^fdrl_[A-Za-z0-9]+$ ]]; then
-            echo "::error::The admin federation rule variable is not a well-formed fdrl_ identifier."
+            echo "::error::The admin federation rule identifier is malformed."
             exit 1
           fi
           if [[ ! "$ANTHROPIC_ORGANIZATION_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
-            echo "::error::The organization variable is not a well-formed UUID."
+            echo "::error::The organization identifier is malformed."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_SERVICE_ACCOUNT_ID" =~ ^svac_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The service-account identifier is malformed."
             exit 1
           fi
           if [[ ! "$ANTHROPIC_WORKSPACE_ID" =~ ^wrkspc_[A-Za-z0-9]+$ ]]; then
-            echo "::error::The workspace variable is not a well-formed wrkspc_ identifier."
+            echo "::error::The workspace identifier is malformed."
             exit 1
           fi
 
@@ -52,14 +57,13 @@ jobs:
             core.setSecret(token);
             core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
 
-      - name: Exchange OIDC token and run read-only inventory
+      - name: Exchange OIDC token and test service-account authorization
         shell: bash
         run: |
           set -euo pipefail
 
           # Successful response bodies go to stdout for parsing.
-          # Error diagnostics go to stderr so command substitution cannot swallow them.
-          # Never print assertions, access tokens, or raw API response bodies.
+          # Error diagnostics go to stderr; secrets and raw response bodies are never logged.
           parse_response() {
             local label="$1"
             local raw="$2"
@@ -89,6 +93,7 @@ jobs:
             "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
             "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
             "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
+            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID",
             "workspace_id": "$ANTHROPIC_WORKSPACE_ID"
           }
           JSON
@@ -98,7 +103,6 @@ jobs:
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
 
-          # Log only non-secret token metadata for authorization diagnostics.
           granted_scope="$(jq -r '.scope // "not returned"' <<<"$exchange_response")"
           token_type="$(jq -r '.token_type // "not returned"' <<<"$exchange_response")"
           expires_in="$(jq -r '.expires_in // "not returned"' <<<"$exchange_response")"
@@ -117,23 +121,24 @@ jobs:
             parse_response "Anthropic GET $endpoint" "$raw"
           }
 
-          # Run exactly one read-only organization-context GET after token exchange.
-          organization="$(api_get '/v1/organizations/me')"
-          organization_id="$(jq -er '.id // error("Organization response did not include an id")' <<<"$organization")"
-          organization_name="$(jq -er '.name // error("Organization response did not include a name")' <<<"$organization")"
+          # Exactly one read-only GET: retrieve the explicitly targeted service account.
+          service_account="$(api_get "/v1/organizations/service_accounts/$ANTHROPIC_SERVICE_ACCOUNT_ID")"
+          resolved_service_account_id="$(jq -er '.id // error("Service-account response did not include an id")' <<<"$service_account")"
+          if [[ "$resolved_service_account_id" != "$ANTHROPIC_SERVICE_ACCOUNT_ID" ]]; then
+            echo "::error::Anthropic returned a different service-account identifier."
+            exit 1
+          fi
 
-          echo "Organization lookup: SUCCESS"
-          echo "Resolved organization ID: $organization_id"
-          echo "Resolved organization name: $organization_name"
+          echo "Service-account authorization lookup: SUCCESS"
+          echo "Resolved service-account ID: $resolved_service_account_id"
 
           {
-            echo "## Anthropic WIF organization-context diagnostic (read-only)"
+            echo "## Anthropic WIF service-account authorization diagnostic (read-only)"
             echo
             echo "HTTP status: 200"
-            echo "Resolved organization ID: `$organization_id`"
-            echo "Resolved organization name: $organization_name"
+            echo "Resolved service-account ID: `$resolved_service_account_id`"
             echo
-            echo "> Exactly one read-only organization GET was made after OAuth token exchange. No inventory, write, deployment, or Claude Messages API request was made."
+            echo "> Exactly one read-only service-account GET was made after OAuth token exchange. No inventory, write, deployment, or Claude Messages API request was made."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "WIF token exchange and single organization-context diagnostic completed."
+          echo "WIF token exchange and single service-account authorization diagnostic completed."
