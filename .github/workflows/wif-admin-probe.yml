@@ -94,6 +94,21 @@ jobs:
           exchange_response="${exchange_raw%$'\n'*}"
           access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
           echo "::add-mask::$access_token"
+          granted_scope="$(jq -er '.scope | select(type == "string" and length > 0) // error("Token exchange did not return a scope")' <<<"$exchange_response")"
+
+          if [[ "$granted_scope" != "org:admin" ]]; then
+            scope_display="$(jq -nr --arg scope "$granted_scope" '$scope | tojson')"
+            printf '::error::The federation rule granted scope %s; listing organization federation issuers requires org:admin. Update the Anthropic rule scope and ensure its target service account has the admin role.\n' "$scope_display" >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: \`$scope_display\`"
+              echo "- Federation issuer list: not attempted; endpoint requires \`org:admin\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Granted OAuth scope: $granted_scope"
 
           endpoint='/v1/organizations/federation_issuers?limit=1'
           probe_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
@@ -107,6 +122,7 @@ jobs:
             echo "## Anthropic WIF admin probe"
             echo
             echo "- Token exchange: HTTP $exchange_status"
+            echo "- Granted OAuth scope: \`$granted_scope\`"
             echo "- Federation issuer list: HTTP $probe_status"
             echo "- Organization ID: \`$ANTHROPIC_ORGANIZATION_ID\`"
             echo
@@ -115,6 +131,9 @@ jobs:
 
           if [[ ! "$probe_status" =~ ^2[0-9][0-9]$ ]]; then
             report_error "Anthropic GET $endpoint" "$probe_raw"
+            if [[ "$probe_status" == "404" ]]; then
+              echo "::error::The token has org:admin scope, but Anthropic returned 404 for the organization endpoint. Verify the organization ID and federation rule in the Anthropic Console; include the request_id above when contacting Anthropic support." >&2
+            fi
             exit 1
           fi
 
