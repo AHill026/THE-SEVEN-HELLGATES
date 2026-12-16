@@ -64,7 +64,7 @@ jobs:
             if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
               echo "::error::$label returned HTTP $status"
               if jq -e . >/dev/null 2>&1 <<<"$body"; then
-                jq -c '{type, error, request_id}' <<<"$body"
+                jq -c '{type, error_type: .error.type, request_id}' <<<"$body"
               else
                 printf '%s\n' "Non-JSON error response omitted; inspect the endpoint label and HTTP status."
               fi
