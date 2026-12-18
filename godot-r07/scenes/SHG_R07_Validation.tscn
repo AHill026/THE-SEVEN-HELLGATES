@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/systems/SHGInventoryService.gd" id="1_inventory"]
+[ext_resource type="Script" path="res://scripts/dialogue/SHGDialogueController.gd" id="2_dialogue"]
+[ext_resource type="Script" path="res://scripts/ui/SHGDialogueSubtitle.gd" id="3_subtitle"]
+[ext_resource type="Script" path="res://scripts/SHG_R07_SmokeTest.gd" id="4_test"]
+
+[node name="SHG_R07_Validation" type="Node"]
+script = ExtResource("4_test")
+
+[node name="Inventory" type="Node" parent="."]
+script = ExtResource("1_inventory")
+
+[node name="Dialogue" type="Node" parent="."]
+script = ExtResource("2_dialogue")
+
+[node name="Subtitle" type="CanvasLayer" parent="."]
+script = ExtResource("3_subtitle")
+controller_path = NodePath("../Dialogue")
