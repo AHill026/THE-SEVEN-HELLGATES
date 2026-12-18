@@ -1,0 +1,230 @@
+name: Anthropic WIF Admin Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: anthropic-wif-admin-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe read-only federation access
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - name: Validate required repository variables
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_WORKSPACE_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing repository variable: $name"
+              exit 1
+            fi
+          done
+          if [[ ! "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" =~ ^fdrl_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The admin federation rule variable is not a well-formed fdrl_ identifier."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_ORGANIZATION_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::The organization variable is not a well-formed UUID."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_WORKSPACE_ID" =~ ^wrkspc_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The workspace variable is not a well-formed wrkspc_ identifier."
+            exit 1
+          fi
+
+      - name: Mint GitHub OIDC token for Anthropic
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const token = await core.getIDToken('https://api.anthropic.com');
+            core.setSecret(token);
+            core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
+
+      - name: Exchange token and probe federation issuer access
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          report_error() {
+            local label="$1"
+            local raw="$2"
+            local status body
+            status="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
+
+            printf '::error::%s returned HTTP %s\n' "$label" "${status:-unknown}" >&2
+            if jq -e . >/dev/null 2>&1 <<<"$body"; then
+              jq -c '(.error // {}) as $error | {error_type: $error.type, request_id, error_code: $error.details.error_code, error_message: ((($error.message // .message // "No message supplied") | tostring | .[0:300]) | gsub("sk-ant-[A-Za-z0-9_-]+"; "[REDACTED]") | gsub("eyJ[A-Za-z0-9_.-]+"; "[REDACTED]"))}' <<<"$body" >&2
+            else
+              printf '%s\n' "Non-JSON response omitted; raw response was not logged." >&2
+            fi
+          }
+
+          if exchange_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+            https://api.anthropic.com/v1/oauth/token \
+            -H 'content-type: application/json' \
+            --data-binary @- <<JSON
+          {
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
+            "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
+            "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
+            "workspace_id": "$ANTHROPIC_WORKSPACE_ID"
+          }
+          JSON
+          )"; then
+            exchange_status="${exchange_raw##*$'\n'}"
+          else
+            curl_exit=$?
+            echo "::error::Anthropic OAuth token exchange transport failed (curl exit $curl_exit); no response body was logged." >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: transport failure (curl exit $curl_exit)"
+              echo "- Granted OAuth scope: unavailable"
+              echo "- Federation issuer list: not attempted."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          exchange_status="${exchange_raw##*$'\n'}"
+          if [[ ! "$exchange_status" =~ ^2[0-9][0-9]$ ]]; then
+            report_error "Anthropic OAuth token exchange" "$exchange_raw"
+            exit 1
+          fi
+          exchange_response="${exchange_raw%$'\n'*}"
+          if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$exchange_response"; then
+            echo "::error::Anthropic OAuth token exchange returned a non-object JSON response; the federation issuer request was not attempted." >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: unavailable (response was not a JSON object)"
+              echo "- Federation issuer list: not attempted because the token response could not be validated."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! access_token="$(jq -er 'if (.access_token | type) == "string" and (.access_token | length) > 0 then .access_token else error("missing or invalid access_token") end' <<<"$exchange_response")"; then
+            echo "::error::Anthropic OAuth token exchange did not return a non-empty string access_token; the federation issuer request was not attempted." >&2
+            exit 1
+          fi
+          echo "::add-mask::$access_token"
+          scope_status="$(jq -r '
+            if (has("scope") | not) then "omitted"
+            elif (.scope | type) == "string" then
+              (if (.scope | gsub("\\s+"; " ") | gsub("^ | $"; "") | length) == 0 then "missing" else "present" end)
+            elif (.scope | type) == "array" then
+              (if ([.scope[] | select(type == "string") | gsub("\\s+"; " ") | gsub("^ | $"; "") | select(length > 0)] | length) == 0 then "missing" else "present" end)
+            else "missing"
+            end
+          ' <<<"$exchange_response")"
+
+          if [[ "$scope_status" == "omitted" ]]; then
+            echo "::error::Anthropic token exchange succeeded but omitted the OAuth scope field; the federation issuer request was not attempted. This is distinct from a response that grants scopes without org:admin." >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: unavailable (the scope field was omitted)"
+              echo "- Federation issuer list: not attempted because the granted scope could not be verified."
+              echo "- Configuration guidance: the target service-account role is already verified as Admin; investigate the rule or token response without changing the role."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ "$scope_status" == "missing" ]]; then
+            echo "::error::Anthropic token exchange succeeded but the OAuth scope field was present without a usable scope value; the federation issuer request was not attempted." >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: unavailable (the scope field was present but null, empty, whitespace-only, or not a string/array)"
+              echo "- Federation issuer list: not attempted because the granted scope could not be verified."
+              echo "- Configuration guidance: the target service-account role is already verified as Admin; inspect the federation rule configured scope and the token response."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          granted_scope="$(jq -r '
+            if (.scope | type) == "string" then
+              (.scope | gsub("\\s+"; " ") | gsub("^ | $"; ""))
+            elif (.scope | type) == "array" then
+              ([.scope[] | select(type == "string") | gsub("\\s+"; " ") | gsub("^ | $"; "") | select(length > 0)] | join(" ") | gsub("\\s+"; " ") | gsub("^ | $"; ""))
+            else ""
+            end
+          ' <<<"$exchange_response")"
+          scope_display="$(jq -nr --arg scope "$granted_scope" '$scope | tojson')"
+
+          # OAuth scope values are space-delimited; org:admin may be one of several granted scopes.
+          if [[ " $granted_scope " != *" org:admin "* ]]; then
+            printf '::error::Anthropic granted OAuth scope %s, which does not include org:admin. The federation issuer list request was not attempted. Check the federation rule scope and confirm the target service account remains Admin; no role or Console changes are performed by this workflow.\n' "$scope_display" >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: `$scope_display`"
+              echo "- Federation issuer list: not attempted; granted scope does not include `org:admin`."
+              echo "- Configuration guidance: inspect the federation rule's configured scope and verify the already-established Admin service-account role; this workflow does not change either setting."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Granted OAuth scope includes org:admin: $scope_display"
+
+
+          endpoint='/v1/organizations/federation_issuers?limit=1'
+          if probe_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+            "https://api.anthropic.com$endpoint" \
+            -H "authorization: Bearer $access_token" \
+            -H 'anthropic-version: 2026-10-21')"; then
+            probe_status="${probe_raw##*$'\n'}"
+            probe_body="${probe_raw%$'\n'*}"
+          else
+            curl_exit=$?
+            echo "::error::Anthropic federation issuer request transport failed (curl exit $curl_exit); no response body was logged." >&2
+            {
+              echo "## Anthropic WIF admin probe"
+              echo
+              echo "- Token exchange: HTTP $exchange_status"
+              echo "- Granted OAuth scope: `$scope_display`"
+              echo "- Federation issuer list: transport failure (curl exit $curl_exit)"
+              echo "- Organization ID: `$ANTHROPIC_ORGANIZATION_ID`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          {
+            echo "## Anthropic WIF admin probe"
+            echo
+            echo "- Token exchange: HTTP $exchange_status"
+            echo "- Granted OAuth scope: \`$scope_display\`"
+            echo "- Federation issuer list: HTTP $probe_status"
+            echo "- Organization ID: \`$ANTHROPIC_ORGANIZATION_ID\`"
+            echo
+            echo "This probe only exchanges an OIDC token and makes a read-only list request. It does not create, update, or archive resources."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ ! "$probe_status" =~ ^2[0-9][0-9]$ ]]; then
+            report_error "Anthropic GET $endpoint" "$probe_raw"
+            if [[ "$probe_status" == "404" ]]; then
+              echo "::error::The token has org:admin scope, but Anthropic returned 404. This does not establish a scope failure. Verify the configured organization ID and federation-rule-to-organization association, then ask Anthropic Support to confirm the supported endpoint/API version; include the request_id above. The service-account Admin role was already verified and no permission changes are recommended by this diagnostic." >&2
+            fi
+            exit 1
+          fi
+
+          if ! jq -e 'type == "object" and (.data | type == "array")' >/dev/null 2>&1 <<<"$probe_body"; then
+            echo "::error::Anthropic returned a successful HTTP status but an unexpected federation issuer response shape; response body omitted." >&2
+            echo "- Response validation: failed (expected a JSON object containing a data array)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          printf 'Federation issuer list access succeeded (HTTP %s).\n' "$probe_status"
