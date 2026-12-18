@@ -1,4 +1,5 @@
 name: SHG R0.7 — Full R0.6 Extraction and Godot Audit
+# R0.7 audit runner patch: path export and source snapshot artifact
 
 on:
   push:
