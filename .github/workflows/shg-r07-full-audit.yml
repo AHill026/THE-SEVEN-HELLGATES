@@ -51,7 +51,9 @@ jobs:
           if len(projects)>1: raise SystemExit('Multiple project.godot files found; project selection requires explicit review')
           (Path(os.environ['RUNNER_TEMP'])/'project-dir.txt').write_text(str(projects[0].parent))
           PY
-          echo "PROJECT_DIR=$(cat \"$RUNNER_TEMP/project-dir.txt\")" >> "$GITHUB_ENV"
+          PROJECT_DIR="$(< "$RUNNER_TEMP/project-dir.txt")"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Install Godot 4.3 stable
         shell: bash
