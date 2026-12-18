@@ -80,6 +80,7 @@ jobs:
           name: shg-r06-extraction-godot-audit
           path: |
             ${{ runner.temp }}/r06-file-inventory.json
+            ${{ runner.temp }}/shg-r06/
             ${{ runner.temp }}/godot-import.log
             ${{ runner.temp }}/godot-runtime.log
           if-no-files-found: warn
