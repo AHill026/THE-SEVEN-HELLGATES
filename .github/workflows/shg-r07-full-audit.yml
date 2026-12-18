@@ -1,0 +1,106 @@
+name: SHG R0.7 — Full R0.6 Extraction and Godot Audit
+# R0.7 audit runner patch: path export and source snapshot artifact
+
+on:
+  push:
+    branches: [shg/rebuild-upgrade-r07]
+    paths:
+      - 'SHG-MOBILE-001-R0.6.zip'
+      - '.github/workflows/shg-r07-full-audit.yml'
+      - 'godot-r07/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shg-r07-full-audit
+  cancel-in-progress: true
+
+jobs:
+  extract-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: shg/rebuild-upgrade-r07
+          persist-credentials: false
+
+      - name: Verify and extract every archive entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP=SHG-MOBILE-001-R0.6.zip
+          echo "cbf78e5a9bc520d837af5b5d6f8cb9f475d0aacb70d2fbb7a22c8083e0886686  $ZIP" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/shg-r06"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/shg-r06"
+          python3 - <<'PY'
+          import os, json, hashlib
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])/'shg-r06'
+          rows=[]
+          for p in sorted(root.rglob('*')):
+              if p.is_file():
+                  b=p.read_bytes()
+                  rows.append({'path':str(p.relative_to(root)),'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+          (Path(os.environ['RUNNER_TEMP'])/'r06-file-inventory.json').write_text(json.dumps({'entry_count':len(rows),'files':rows},indent=2)+'\n')
+          projects=list(root.rglob('project.godot'))
+          print('Extracted files:',len(rows))
+          print('Godot projects:',[str(p.parent) for p in projects])
+          if not projects: raise SystemExit('No project.godot found in extracted R0.6 archive')
+          if len(projects)>1: raise SystemExit('Multiple project.godot files found; project selection requires explicit review')
+          (Path(os.environ['RUNNER_TEMP'])/'project-dir.txt').write_text(str(projects[0].parent))
+          PY
+          PROJECT_DIR="$(< "$RUNNER_TEMP/project-dir.txt")"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Install Godot 4.3 stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Import and parse all project resources
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+
+      - name: Run configured main scene
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
+
+      - name: Import and parse R0.7 translated gameplay project
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "godot-r07" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-r07-import.log"
+
+      - name: Run R0.7 inventory and dialogue smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "godot-r07" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-r07-runtime.log"
+
+      - name: Upload complete audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shg-r06-extraction-godot-audit
+          path: |
+            ${{ runner.temp }}/r06-file-inventory.json
+            ${{ runner.temp }}/shg-r06/
+            ${{ runner.temp }}/godot-import.log
+            ${{ runner.temp }}/godot-runtime.log
+            ${{ runner.temp }}/godot-r07-import.log
+            ${{ runner.temp }}/godot-r07-runtime.log
+            godot-r07/
+          if-no-files-found: warn
+          retention-days: 14
