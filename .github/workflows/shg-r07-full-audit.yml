@@ -7,6 +7,7 @@ on:
     paths:
       - 'SHG-MOBILE-001-R0.6.zip'
       - '.github/workflows/shg-r07-full-audit.yml'
+      - 'godot-r07/**'
   workflow_dispatch:
 
 permissions:
@@ -76,6 +77,18 @@ jobs:
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
 
+      - name: Import and parse R0.7 translated gameplay project
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "godot-r07" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-r07-import.log"
+
+      - name: Run R0.7 inventory and dialogue smoke tests
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "godot-r07" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-r07-runtime.log"
+
       - name: Upload complete audit evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,5 +99,8 @@ jobs:
             ${{ runner.temp }}/shg-r06/
             ${{ runner.temp }}/godot-import.log
             ${{ runner.temp }}/godot-runtime.log
+            ${{ runner.temp }}/godot-r07-import.log
+            ${{ runner.temp }}/godot-r07-runtime.log
+            godot-r07/
           if-no-files-found: warn
           retention-days: 14
