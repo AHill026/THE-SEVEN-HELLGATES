@@ -1,0 +1,15 @@
+; SHG R0.7 isolated translation validation project
+config_version=5
+
+[application]
+config/name="SHG R0.7 Gameplay Translation"
+run/main_scene="res://scenes/SHG_R07_Validation.tscn"
+config/features=PackedStringArray("4.3", "Mobile")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="mobile"
