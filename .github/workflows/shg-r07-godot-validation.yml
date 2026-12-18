@@ -7,6 +7,7 @@ on:
       - shg/rebuild-upgrade-r07
     paths:
       - 'SHG-MOBILE-001-R0.6.zip'
+      - 'godot-r07/**'
       - '.github/workflows/shg-r07-godot-validation.yml'
 
 permissions:
@@ -23,7 +24,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout R0.7 branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: shg/rebuild-upgrade-r07
           persist-credentials: false
@@ -71,7 +72,7 @@ jobs:
 
       - name: Upload validation logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: shg-r07-godot-baseline-logs
           path: |
