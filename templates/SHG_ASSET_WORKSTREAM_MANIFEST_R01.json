@@ -1,0 +1,52 @@
+{
+  "schema": "SHG_ASSET_WORKSTREAM_MANIFEST_R01",
+  "status": "TEMPLATE_NOT_AN_APPROVAL",
+  "project": "THE SEVEN HELLGATES",
+  "workstream_id": "SHG_<REALM>_<ASSET>_<PURPOSE>_R##",
+  "realm": "<REALM_NAME>",
+  "asset": "<ASSET_NAME>",
+  "revision": "R##",
+  "branch": "<DEDICATED_FEATURE_BRANCH>",
+  "project_lead_approval": {
+    "workstream_opened": false,
+    "reconstruction_authorized": false,
+    "runtime_export_authorized": false,
+    "deployment_or_merge_authorized": false
+  },
+  "source": {
+    "path": null,
+    "sha256": null,
+    "size_bytes": null,
+    "read_only": true
+  },
+  "environment": {
+    "blender_version": null,
+    "execution_device": null,
+    "gpu_model": null
+  },
+  "directories": {
+    "references": "references/",
+    "source": "source/",
+    "working": "working/",
+    "scripts": "scripts/",
+    "renders": "renders/",
+    "evidence": "evidence/",
+    "exports": "exports/"
+  },
+  "validation": {
+    "inventory": "NOT RUN",
+    "geometry": "NOT RUN",
+    "hierarchy": "NOT RUN",
+    "animation": "NOT RUN",
+    "visual_comparison": "NOT RUN",
+    "runtime_export": "NOT AUTHORIZED"
+  },
+  "constraints": {
+    "budget_usd": 0,
+    "preserve_originals": true,
+    "overwrite_historical_evidence": false,
+    "main_branch_writes": false,
+    "deployment_without_separate_approval": false
+  },
+  "notes": []
+}
