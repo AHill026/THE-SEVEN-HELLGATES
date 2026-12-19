@@ -77,7 +77,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    in_colab = importlib.util.find_spec("google.colab") is not None
+    try:
+        in_colab = importlib.util.find_spec("google.colab") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        in_colab = False
     in_kaggle = bool(os.environ.get("KAGGLE_KERNEL_RUN_TYPE"))
     blender = detect_blender()
 
