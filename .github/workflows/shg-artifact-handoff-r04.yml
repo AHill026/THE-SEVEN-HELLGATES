@@ -1,6 +1,12 @@
 name: SHG Artifact Handoff R04
 
 on:
+  push:
+    branches:
+      - shg/world-character-boss-ecosystem-r01
+    paths:
+      - 'handoff/review/**'
+      - '.github/workflows/shg-artifact-handoff-r04.yml'
   workflow_dispatch:
     inputs:
       package_profile:
