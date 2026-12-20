@@ -1,0 +1,173 @@
+name: Anthropic WIF Admin Read-Only Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: anthropic-wif-admin-readonly
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-only service-account authorization diagnostic
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      ANTHROPIC_ADMIN_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_ADMIN_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01Hez2gg9nHAr3Kx43mEZvZp
+      ANTHROPIC_WORKSPACE_ID: wrkspc_01SCoCcQB9R4g8sizG7Ceqnm
+    steps:
+      - name: Validate required diagnostic identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANTHROPIC_ADMIN_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing diagnostic identifier: $name"
+              exit 1
+            fi
+          done
+          if [[ ! "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID" =~ ^fdrl_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The admin federation rule identifier is malformed."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_ORGANIZATION_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::The organization identifier is malformed."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_SERVICE_ACCOUNT_ID" =~ ^svac_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The service-account identifier is malformed."
+            exit 1
+          fi
+          if [[ ! "$ANTHROPIC_WORKSPACE_ID" =~ ^wrkspc_[A-Za-z0-9]+$ ]]; then
+            echo "::error::The workspace identifier is malformed."
+            exit 1
+          fi
+
+      - name: Mint GitHub OIDC token for Anthropic
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const token = await core.getIDToken('https://api.anthropic.com');
+            core.setSecret(token);
+            core.exportVariable('ANTHROPIC_GITHUB_OIDC_TOKEN', token);
+
+      - name: Exchange OIDC token and test service-account authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Successful response bodies go to stdout for parsing.
+          # Error diagnostics go to stderr; secrets and raw response bodies are never logged.
+          parse_response() {
+            local label="$1"
+            local raw="$2"
+            local status body
+            status="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
+
+            if [[ ! "$status" =~ ^2[0-9][0-9]$ ]]; then
+              printf '::error::%s returned HTTP %s\n' "$label" "${status:-unknown}" >&2
+              if jq -e . >/dev/null 2>&1 <<<"$body"; then
+                jq -c '{type, error_type: .error.type, request_id, error_code: .error.details.error_code, error_message: ((.error.message // .message // "No message supplied") | tostring | .[0:300] | gsub("sk-ant-[A-Za-z0-9_-]+"; "[REDACTED]") | gsub("eyJ[A-Za-z0-9_.-]+"; "[REDACTED]"))}' <<<"$body" >&2
+              else
+                printf '%s\n' "Non-JSON error response omitted; raw response was not logged." >&2
+              fi
+              return 1
+            fi
+
+            printf '%s' "$body"
+          }
+
+          exchange_raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+            https://api.anthropic.com/v1/oauth/token \
+            -H 'content-type: application/json' \
+            --data-binary @- <<JSON
+          {
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": "$ANTHROPIC_GITHUB_OIDC_TOKEN",
+            "federation_rule_id": "$ANTHROPIC_ADMIN_FEDERATION_RULE_ID",
+            "organization_id": "$ANTHROPIC_ORGANIZATION_ID",
+            "service_account_id": "$ANTHROPIC_SERVICE_ACCOUNT_ID",
+            "workspace_id": "$ANTHROPIC_WORKSPACE_ID"
+          }
+          JSON
+          )"
+
+          exchange_response="$(parse_response "Anthropic OAuth token exchange" "$exchange_raw")"
+          access_token="$(jq -er '.access_token // error("Token exchange did not return an access_token")' <<<"$exchange_response")"
+          echo "::add-mask::$access_token"
+
+          granted_scope="$(jq -r '.scope // "not returned"' <<<"$exchange_response")"
+          token_type="$(jq -r '.token_type // "not returned"' <<<"$exchange_response")"
+          expires_in="$(jq -r '.expires_in // "not returned"' <<<"$exchange_response")"
+          echo "Anthropic OAuth token exchange: SUCCESS"
+          echo "Granted OAuth scope: $granted_scope"
+          echo "Token type: $token_type"
+          echo "Token lifetime (seconds): $expires_in"
+
+          api_get() {
+            local endpoint="$1"
+            local raw
+            raw="$(curl --silent --show-error --connect-timeout 15 --max-time 45 -w $'\n%{http_code}' \
+              "https://api.anthropic.com$endpoint" \
+              -H "authorization: Bearer $access_token" \
+              -H 'anthropic-version: 2026-10-21')"
+            parse_response "Anthropic GET $endpoint" "$raw"
+          }
+
+          # First, resolve the organization associated with this exact short-lived WIF token.
+          # Compare its returned ID with the configured organization ID; do not print the organization name.
+          organization_info="$(api_get "/v1/organizations/me")"
+          resolved_organization_id="$(jq -er '.id | strings' <<<"$organization_info")"
+          if [[ "$resolved_organization_id" != "$ANTHROPIC_ORGANIZATION_ID" ]]; then
+            echo "::error::The WIF token resolved to an organization ID different from ANTHROPIC_ORGANIZATION_ID; service-account listing was not attempted." >&2
+            {
+              echo "## Anthropic WIF organization-context diagnostic (read-only)"
+              echo
+              echo "Organization context: MISMATCH"
+              echo "Configured organization ID: `$ANTHROPIC_ORGANIZATION_ID`"
+              echo "Resolved organization ID: `$resolved_organization_id`"
+              echo "Service-account list: not attempted because organization context did not match."
+              echo
+              echo "> Only the read-only GET /v1/organizations/me was made after OAuth token exchange. No resource was created, updated, archived, or deleted."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          echo "WIF token organization context matches configured organization ID."
+
+          # Second read-only GET: list service accounts and check for the confirmed ID.
+          # Authorization values are never printed; the summary records the request headers with Bearer redacted.
+          service_accounts="$(api_get "/v1/organizations/service_accounts?limit=100")"
+          account_count="$(jq -er '.data | length' <<<"$service_accounts")"
+          target_found="$(jq -er --arg id "$ANTHROPIC_SERVICE_ACCOUNT_ID" 'any(.data[]?; .id == $id)' <<<"$service_accounts")"
+          has_more="$(jq -r '.has_more // false' <<<"$service_accounts")"
+
+          echo "Service-account list request: SUCCESS"
+          echo "Service accounts returned: $account_count"
+          echo "Confirmed service-account ID present on first page: $target_found"
+          echo "Additional pages indicated: $has_more"
+
+          {
+            echo "## Anthropic WIF organization-context and service-account diagnostic (read-only)"
+            echo
+            echo "UTC timestamp: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "Organization context: MATCH"
+            echo "Configured and resolved organization IDs match."
+            echo "Read-only request 1: GET /v1/organizations/me — HTTP 200"
+            echo "Read-only request 2: GET /v1/organizations/service_accounts?limit=100 — HTTP 200"
+            echo "Headers sent: anthropic-version: 2026-10-21; authorization: Bearer [REDACTED]"
+            echo "Service accounts returned: $account_count"
+            echo "Confirmed service-account ID present on first page: $target_found"
+            echo "Additional pages indicated: $has_more"
+            echo
+            echo "> Exactly two read-only organization API GET requests were made after OAuth token exchange. No resource was created, updated, archived, or deleted; no deployment or Claude Messages API request was made."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "WIF token exchange and single service-account list diagnostic completed."
