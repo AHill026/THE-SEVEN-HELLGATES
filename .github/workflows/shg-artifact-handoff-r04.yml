@@ -98,7 +98,8 @@ jobs:
           allowed_suffixes = {
               ".zip", ".blend", ".glb", ".gltf", ".png", ".jpg", ".jpeg",
               ".webp", ".json", ".md", ".txt", ".tscn", ".gd", ".tres",
-              ".res", ".svg", ".wav", ".ogg", ".mp3"
+              ".res", ".svg", ".wav", ".ogg", ".mp3",
+              ".part01", ".part02", ".part03", ".part04"
           }
           entries = []
           total = 0
@@ -134,6 +135,47 @@ jobs:
                   "size_bytes": size,
                   "sha256": digest
               })
+
+          # Reassemble the four uploaded R04 archive chunks and verify against
+          # the independently recorded original archive and per-part digests.
+          expected_parts = {
+              "SHG-R04-isolated-review-VERIFIED.zip.part01": (8388608, "65bc70e0e05203010e274d7af3c453a8c6716b33bb81eb13476986734a32e700"),
+              "SHG-R04-isolated-review-VERIFIED.zip.part02": (8388608, "06019fae440f6fd2f3167ef3606b70243348b8a13b66ef46e1329e14ed5b9052"),
+              "SHG-R04-isolated-review-VERIFIED.zip.part03": (8388608, "c603305966b289628ea9baecc309275fbf0cf28a280363273b9ac849d46dbda1"),
+              "SHG-R04-isolated-review-VERIFIED.zip.part04": (1750912, "e0da1ecf9845892fa181f591827faaf66c8fbf845a98d18969c1f5fc37d7f3b2")
+          }
+          archive_name = "SHG-R04-isolated-review-VERIFIED.zip"
+          if profile == "review_handoff":
+              chunks = []
+              for part_name, (expected_size, expected_hash) in expected_parts.items():
+                  part_path = root / "handoff" / "review" / part_name
+                  if not part_path.is_file() or part_path.is_symlink():
+                      raise SystemExit(f"Missing or unsafe R04 chunk: {part_name}")
+                  data = part_path.read_bytes()
+                  if len(data) != expected_size:
+                      raise SystemExit(f"R04 chunk size mismatch: {part_name}")
+                  if hashlib.sha256(data).hexdigest() != expected_hash:
+                      raise SystemExit(f"R04 chunk SHA-256 mismatch: {part_name}")
+                  chunks.append(data)
+              archive_bytes = b"".join(chunks)
+              expected_archive_hash = "d171e89efbe4278dc85cf875fbd72ff782c3144b06c8859f96d0209a790849c4"
+              if len(archive_bytes) != 26916736:
+                  raise SystemExit("Reassembled R04 archive size mismatch")
+              if hashlib.sha256(archive_bytes).hexdigest() != expected_archive_hash:
+                  raise SystemExit("Reassembled R04 archive SHA-256 mismatch")
+              archive_path = out / archive_name
+              archive_path.write_bytes(archive_bytes)
+              import zipfile
+              with zipfile.ZipFile(archive_path) as archive:
+                  bad_member = archive.testzip()
+                  if bad_member is not None:
+                      raise SystemExit(f"R04 ZIP integrity failure at: {bad_member}")
+              entries.append({
+                  "path": archive_name,
+                  "size_bytes": len(archive_bytes),
+                  "sha256": expected_archive_hash
+              })
+              print(f"Reassembled and verified {archive_name}: {len(archive_bytes)} bytes.")
 
           manifest = {
               "schema": "shg.artifact-handoff.r04",
