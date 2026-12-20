@@ -41,7 +41,7 @@ jobs:
       - name: Validate branch and package profile
         shell: bash
         env:
-          PACKAGE_PROFILE: ${{ inputs.package_profile }}
+          PACKAGE_PROFILE: ${{ inputs.package_profile || 'review_handoff' }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/shg/world-character-boss-ecosystem-r01"
@@ -63,7 +63,7 @@ jobs:
       - name: Stage allowlisted files and create SHA-256 manifest
         shell: bash
         env:
-          PACKAGE_PROFILE: ${{ inputs.package_profile }}
+          PACKAGE_PROFILE: ${{ inputs.package_profile || 'review_handoff' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -168,7 +168,7 @@ jobs:
       - name: Upload handoff package
         uses: actions/upload-artifact@v4
         with:
-          name: shg-artifact-handoff-r04-${{ inputs.package_profile }}-${{ github.run_number }}
+          name: shg-artifact-handoff-r04-${{ inputs.package_profile || 'review_handoff' }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/shg-handoff/shg-artifact-handoff-r04.zip
             ${{ runner.temp }}/shg-handoff/shg-artifact-handoff-r04.zip.sha256
