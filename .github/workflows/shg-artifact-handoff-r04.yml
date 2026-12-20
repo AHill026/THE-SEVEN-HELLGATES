@@ -1,0 +1,186 @@
+name: SHG Artifact Handoff R04
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_profile:
+        description: Choose a fixed, allowlisted handoff package
+        required: true
+        type: choice
+        options:
+          - review_handoff
+          - r06_reference
+        default: review_handoff
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shg-artifact-handoff-r04-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  handoff:
+    name: Build iPhone-friendly artifact handoff
+    if: github.ref == 'refs/heads/shg/world-character-boss-ecosystem-r01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout approved feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Validate branch and package profile
+        shell: bash
+        env:
+          PACKAGE_PROFILE: ${{ inputs.package_profile }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/shg/world-character-boss-ecosystem-r01"
+          case "$PACKAGE_PROFILE" in
+            review_handoff|r06_reference) ;;
+            *) echo "Unsupported package profile" >&2; exit 2 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/shg-handoff/package"
+          {
+            echo "# SHG Artifact Handoff R04"
+            echo ""
+            echo "- Branch: ${GITHUB_REF_NAME}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Profile: $PACKAGE_PROFILE"
+            echo "- Runner: ${RUNNER_OS}/${RUNNER_ARCH}"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stage allowlisted files and create SHA-256 manifest
+        shell: bash
+        env:
+          PACKAGE_PROFILE: ${{ inputs.package_profile }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil, subprocess, sys
+
+          root = pathlib.Path.cwd()
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "shg-handoff" / "package"
+          profile = os.environ["PACKAGE_PROFILE"]
+
+          if profile == "review_handoff":
+              prefixes = ("handoff/review/",)
+              exact = ()
+          elif profile == "r06_reference":
+              prefixes = ()
+              exact = ("SHG-MOBILE-001-R0.6.zip",)
+          else:
+              raise SystemExit("Unsupported profile")
+
+          tracked = subprocess.run(
+              ["git", "ls-files", "-z"],
+              check=True, stdout=subprocess.PIPE
+          ).stdout.decode("utf-8").split("\0")
+
+          selected = []
+          for name in tracked:
+              if not name:
+                  continue
+              if name in exact or any(name.startswith(p) for p in prefixes):
+                  selected.append(name)
+
+          forbidden_names = (".env", "credentials", "secret", "token", "private_key", "id_rsa")
+          allowed_suffixes = {
+              ".zip", ".blend", ".glb", ".gltf", ".png", ".jpg", ".jpeg",
+              ".webp", ".json", ".md", ".txt", ".tscn", ".gd", ".tres",
+              ".res", ".svg", ".wav", ".ogg", ".mp3"
+          }
+          entries = []
+          total = 0
+          max_file = 500 * 1024 * 1024
+          max_total = 1024 * 1024 * 1024
+
+          for name in sorted(selected):
+              low = name.lower()
+              path = root / name
+              if any(term in pathlib.PurePosixPath(low).name for term in forbidden_names):
+                  raise SystemExit(f"Blocked sensitive-looking filename: {name}")
+              if path.is_symlink() or not path.is_file():
+                  raise SystemExit(f"Blocked non-regular file: {name}")
+              if path.suffix.lower() not in allowed_suffixes:
+                  raise SystemExit(f"Blocked file type: {name}")
+              size = path.stat().st_size
+              if size > max_file:
+                  raise SystemExit(f"File exceeds 500 MiB limit: {name}")
+              total += size
+              if total > max_total:
+                  raise SystemExit("Package exceeds 1 GiB total limit")
+              data = path.read_bytes()
+              # Conservative credential-pattern screening; not a substitute for review.
+              suspicious = (b"-----BEGIN PRIVATE KEY-----", b"ghp_", b"github_pat_", b"AKIA")
+              if any(marker in data for marker in suspicious):
+                  raise SystemExit(f"Possible credential material detected in: {name}")
+              digest = hashlib.sha256(data).hexdigest()
+              target = out / name
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(path, target)
+              entries.append({
+                  "path": name,
+                  "size_bytes": size,
+                  "sha256": digest
+              })
+
+          manifest = {
+              "schema": "shg.artifact-handoff.r04",
+              "profile": profile,
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "branch": os.environ["GITHUB_REF_NAME"],
+              "commit": os.environ["GITHUB_SHA"],
+              "files": entries,
+              "total_bytes": total,
+              "note": "Tracked allowlisted files only; verify artifacts before use."
+          }
+          (out / "SHA256-MANIFEST.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          print(f"Staged {len(entries)} file(s), {total} bytes.")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"- Staged files: {len(entries)}\n")
+              summary.write(f"- Payload bytes: {total}\n")
+              summary.write("- SHA-256 manifest: included\n")
+              if not entries:
+                  summary.write("- **No matching tracked files found.** Add reviewed files under `handoff/review/` on this branch and rerun.\n")
+          PY
+
+      - name: Create downloadable ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/shg-handoff"
+          zip -qr shg-artifact-handoff-r04.zip package
+          sha256sum shg-artifact-handoff-r04.zip | tee shg-artifact-handoff-r04.zip.sha256
+
+      - name: Upload handoff package
+        uses: actions/upload-artifact@v4
+        with:
+          name: shg-artifact-handoff-r04-${{ inputs.package_profile }}-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/shg-handoff/shg-artifact-handoff-r04.zip
+            ${{ runner.temp }}/shg-handoff/shg-artifact-handoff-r04.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish iPhone review instructions
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo ""
+            echo "## Retrieve on iPhone"
+            echo "1. Open this workflow run in GitHub Actions."
+            echo "2. Open **Artifacts** and download the SHG handoff ZIP."
+            echo "3. Save it to Files or iCloud Drive if you want an owner-managed copy."
+            echo "4. Verify the ZIP SHA-256 using the supplied checksum before importing."
+            echo ""
+            echo "This workflow does not write to the repository, iCloud, or protected assets."
+            echo "An uploaded artifact is a review package, not approval to merge or publish."
+          } >> "$GITHUB_STEP_SUMMARY"
