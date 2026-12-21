@@ -1,0 +1,94 @@
+name: SHG Remote Worker R01
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Validation task to run
+        required: true
+        type: choice
+        options:
+          - repo_sanity
+          - godot_r06_validate
+        default: repo_sanity
+  push:
+    branches:
+      - shg/world-character-boss-ecosystem-r01
+    paths:
+      - '.github/workflows/shg-remote-worker-r01.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shg-remote-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Run restricted SHG validation job
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout selected branch without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Verify repository and R0.6 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="SHG-MOBILE-001-R0.6.zip"
+          test -f "$PACKAGE"
+          echo "cbf78e5a9bc520d837af5b5d6f8cb9f475d0aacb70d2fbb7a22c8083e0886686  $PACKAGE" | sha256sum --check -
+          unzip -t "$PACKAGE"
+          echo "Repository sanity and immutable R0.6 package checks passed."
+
+      - name: Prepare Godot 4.3
+        if: inputs.task == 'godot_r06_validate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Extract R0.6 into temporary workspace
+        if: inputs.task == 'godot_r06_validate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shg-r06"
+          unzip -q "SHG-MOBILE-001-R0.6.zip" -d "$RUNNER_TEMP/shg-r06"
+          test -f "$RUNNER_TEMP/shg-r06/SHG-MOBILE-001-R0.6/project.godot"
+          echo "PROJECT_DIR=$RUNNER_TEMP/shg-r06/SHG-MOBILE-001-R0.6" >> "$GITHUB_ENV"
+
+      - name: Import project and parse scripts
+        if: inputs.task == 'godot_r06_validate'
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --editor --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+
+      - name: Launch configured main scene headlessly
+        if: inputs.task == 'godot_r06_validate'
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --quit --verbose 2>&1 | tee "$RUNNER_TEMP/godot-runtime.log"
+
+      - name: Upload validation logs
+        if: always() && inputs.task == 'godot_r06_validate'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shg-remote-worker-godot-logs
+          path: |
+            ${{ runner.temp }}/godot-import.log
+            ${{ runner.temp }}/godot-runtime.log
+          if-no-files-found: warn
+          retention-days: 14

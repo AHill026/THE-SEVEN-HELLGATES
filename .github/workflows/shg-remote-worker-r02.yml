@@ -1,0 +1,144 @@
+name: SHG Remote Worker R02
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Select a bounded remote task
+        required: true
+        type: choice
+        options:
+          - blender_validate
+          - gpu_probe
+          - repo_sanity
+        default: repo_sanity
+  push:
+    branches:
+      - shg/world-character-boss-ecosystem-r01
+    paths:
+      - '.github/workflows/shg-remote-worker-r02.yml'
+      - 'docs/SHG-REMOTE-WORKER-R02.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shg-remote-worker-r02-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  worker:
+    name: SHG restricted remote task
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated development branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Initialize mobile-friendly job summary
+        shell: bash
+        run: |
+          {
+            echo "# SHG Remote Worker R02"
+            echo ""
+            echo "- **Branch:** ${GITHUB_REF_NAME}"
+            echo "- **Commit:** ${GITHUB_SHA}"
+            echo "- **Requested task:** ${{ inputs.task || 'repo_sanity' }}"
+            echo "- **Runner:** ${RUNNER_OS} / ${RUNNER_ARCH}"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify immutable R0.6 package
+        if: inputs.task == 'repo_sanity' || github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="SHG-MOBILE-001-R0.6.zip"
+          test -f "$PACKAGE"
+          echo "cbf78e5a9bc520d837af5b5d6f8cb9f475d0aacb70d2fbb7a22c8083e0886686  $PACKAGE" | sha256sum --check -
+          unzip -t "$PACKAGE"
+          echo "- **R0.6 archive integrity:** PASS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Blender
+        if: inputs.task == 'blender_validate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes blender
+          blender --version | head -n 2 | tee "$RUNNER_TEMP/blender-version.txt"
+          echo "- **Blender:** installed on ephemeral runner" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Find and validate tracked Blender projects
+        if: inputs.task == 'blender_validate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(git ls-files -z '*.blend' '*.blend1')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No tracked .blend files were found. No Blender project was opened." | tee "$RUNNER_TEMP/blender-validation.txt"
+            {
+              echo "- **Blender asset validation:** BLOCKED — no tracked .blend inputs found"
+              echo ""
+              echo "No project files were changed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          : > "$RUNNER_TEMP/blender-validation.txt"
+          for file in "${files[@]}"; do
+            case "$file" in *.blend1) continue ;; esac
+            echo "Validating: $file" | tee -a "$RUNNER_TEMP/blender-validation.txt"
+            blender --background "$file" --python-expr "import bpy; print('SHG_BLEND_LOAD_OK', bpy.data.filepath)" 2>&1 | tee -a "$RUNNER_TEMP/blender-validation.txt"
+          done
+          echo "- **Blender asset validation:** PASS for all tracked .blend files" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe runner GPU capability
+        if: inputs.task == 'gpu_probe'
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## GPU capability probe"
+            echo ""
+            if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi; then
+              echo "- **NVIDIA GPU:** detected (see job log)"
+            else
+              echo "- **NVIDIA GPU:** not exposed to this GitHub-hosted runner"
+            fi
+            if command -v rocminfo >/dev/null 2>&1; then
+              rocminfo | head -n 30
+              echo "- **AMD GPU:** ROCm tooling detected; inspect job log"
+            else
+              echo "- **AMD GPU:** ROCm tooling not present"
+            fi
+            echo ""
+            echo "**Result:** This probe reports runner hardware only. It does not provision, reserve, or connect an external GPU host."
+          } | tee "$RUNNER_TEMP/gpu-probe.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/gpu-probe.txt"
+
+      - name: Upload task evidence
+        if: always() && (inputs.task == 'blender_validate' || inputs.task == 'gpu_probe')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shg-remote-worker-r02-${{ inputs.task }}
+          path: |
+            ${{ runner.temp }}/blender-version.txt
+            ${{ runner.temp }}/blender-validation.txt
+            ${{ runner.temp }}/gpu-probe.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish dashboard links in job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo ""
+            echo "## Job controls"
+            echo "- [Open this workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+            echo "- [Open workflow history](https://github.com/${GITHUB_REPOSITORY}/actions/workflows/shg-remote-worker-r02.yml)"
+            echo "- Evidence artifacts, when produced, are available from this run's **Artifacts** section."
+          } >> "$GITHUB_STEP_SUMMARY"
