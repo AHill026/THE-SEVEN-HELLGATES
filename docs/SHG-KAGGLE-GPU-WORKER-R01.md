@@ -29,7 +29,7 @@ This design does not turn a Codespace into a GPU machine. Codespaces remains the
 
 Use Kaggle's built-in **File → Link to GitHub** flow to authorize Kaggle and sync the notebook file to the dedicated branch. This is separate from ChatGPT's existing GitHub connection.
 
-The notebook clones the repository over HTTPS without credentials. It performs no Git write operation. No GitHub PAT or Kaggle API key is required for this first manual workflow.
+The notebook clones the repository's `main` branch over HTTPS without credentials. It performs no Git write operation. No GitHub PAT or Kaggle API key is required for this first manual workflow.
 
 Kaggle's built-in notebook-to-GitHub sync covers notebook source; it does not establish a persistent remote compute channel or automatically commit arbitrary render outputs. Outputs are retrieved from the Kaggle notebook's Output panel and manually reviewed.
 
@@ -60,7 +60,7 @@ The GPU probe and Blender version check are separate statuses. GPU detection doe
 1. Create/open Kaggle Python notebook.
 2. Enable GPU accelerator and Internet.
 3. Attach dataset `aaronhill027/shg-greed-source-bundle`.
-4. Link notebook to GitHub branch `shg/kaggle-gpu-worker-r01-20261225`.
+4. Link notebook to GitHub branch `main`.
 5. Run notebook cells sequentially.
 6. Inspect GPU detection, repository SHA, dataset inventory, and Blender version status.
 7. If Blender 5.3.1 is available, run the GPU-only Cycles smoke render.
@@ -81,7 +81,7 @@ A failure or missing condition remains BLOCKED; it is not converted into a pass 
 
 ## 8. Current status
 
-- GitHub feature branch created from verified current main.
+- Worker merged into `main`; notebook execution source updated to `main` in this corrective change.
 - Kaggle worker notebook and operating instructions prepared.
 - Kaggle GPU session has NOT been started from this chat.
 - Real GPU availability, exact Blender availability, and Cycles GPU render remain NOT VERIFIED.
@@ -90,7 +90,7 @@ A failure or missing condition remains BLOCKED; it is not converted into a pass 
 
 ## Architecture decision / supersession
 
-This Kaggle R01 workflow is the newly selected $0 execution route for SHG GPU tasks. For manually started notebook workloads, it supersedes the R03 assumption that GPU compute must come from an owner-owned physical machine. It does **not** create an always-on GPU node, a self-hosted GitHub Actions runner, or a persistent Codespaces tunnel. It does not enable the blocked prior GPU connector.
+This Kaggle R01 workflow is the selected $0 execution route for SHG GPU tasks. For manually started notebook workloads, it supersedes the R03 assumption that GPU compute must come from an owner-owned physical machine. It does **not** create an always-on GPU node, a self-hosted GitHub Actions runner, or a persistent Codespaces tunnel. It does not enable the blocked prior GPU connector.
 
 ## Blender release provenance note
 
