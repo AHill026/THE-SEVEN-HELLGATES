@@ -1,15 +1,14 @@
 # SHG Kaggle GPU Worker R01
 
 **Repository:** `AHill026/THE-SEVEN-HELLGATES`  
-**Branch:** `shg/kaggle-gpu-worker-r01-20261225`  
-**Base main commit:** `be73fb4aae80a4d0a45024f32bc35e14202daa76`  
-**Status:** Integration scaffold committed to an isolated branch; Kaggle execution NOT YET RUN.
+**Execution source:** `main`  
+**Status:** Worker merged; Kaggle execution NOT YET RUN.
 
 ## Architecture
 
 - GitHub is the source of truth for source code and the worker notebook.
 - Kaggle provides a manually started, ephemeral GPU notebook session.
-- The notebook checks the actual GPU, checks out this branch, inventories the attached Greed source dataset, and verifies the exact Blender version before attempting a GPU-only smoke render.
+- The notebook checks the actual GPU, clones the `main` branch, inventories the attached Greed source dataset, and verifies the exact Blender version before attempting a GPU-only smoke render.
 - There is no persistent SSH tunnel, self-hosted runner, or always-on Codespace-to-Kaggle connection. A Kaggle session is started by the owner and stops when its session ends.
 - The notebook does not push to GitHub, write to `main`, or store GitHub credentials. Kaggle's built-in **File → Link to GitHub** OAuth flow is used to sync the notebook source. Generated outputs stay in Kaggle until manually reviewed and transferred.
 
@@ -23,8 +22,8 @@
 1. Open Kaggle and create a new Python notebook.
 2. In Notebook Settings, select **Accelerator → GPU** and enable **Internet**.
 3. Add the Kaggle dataset `aaronhill027/shg-greed-source-bundle` as an input.
-4. Use **File → Link to GitHub** and authorize Kaggle if needed. Select repository `AHill026/THE-SEVEN-HELLGATES`, branch `shg/kaggle-gpu-worker-r01-20261225`, and path `notebooks/shg-kaggle-gpu-worker-r01.ipynb`.
-5. Import/open the notebook content from that linked GitHub file, then run cells from top to bottom. If Kaggle's UI does not offer an import action for the selected file, use the notebook's GitHub link panel to select the file and sync the current notebook; do not paste any token into a cell.
+4. Use **File → Link to GitHub** and authorize Kaggle if needed. Select repository `AHill026/THE-SEVEN-HELLGATES`, branch `main`, and path `notebooks/shg-kaggle-gpu-worker-r01.ipynb`.
+5. Open the notebook sourced from the merged `main` revision, confirm its first configuration cell sets `REPO_BRANCH = 'main'`, then run cells from top to bottom. If you edit notebook source through Kaggle's GitHub sync, use a separate feature branch and merge changes through a PR; do not sync edits directly to `main`.
 6. Download `SHG_GPU_EVIDENCE_R01.zip` from the notebook's Output panel after execution. Inspect the manifest and logs before transferring any evidence to GitHub.
 
 ## Version and safety gates
@@ -48,8 +47,8 @@ Kaggle outputs are ephemeral session artifacts unless saved as a notebook versio
 
 - No personal access token, Kaggle API token, SSH private key, or password in notebook source.
 - No automatic `git push`, arbitrary shell input, remote command server, or persistent runner.
-- Repository clone is read-only.
-- No main-branch writes, merges, deployment, or paid compute.
+- The notebook's HTTPS clone is read-only and performs no Git writes. Kaggle's separate notebook-to-GitHub sync is an explicit owner-authorized operation; keep edits on a feature branch.
+- No notebook-driven main-branch writes, merges, deployment, or paid compute.
 - This manual Kaggle workflow does not enable or bypass the previously blocked R07.1 remote-worker connector.
 
 ## Acceptance criteria
