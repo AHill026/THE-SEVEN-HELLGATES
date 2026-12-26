@@ -1,9 +1,8 @@
 # SHG Kaggle GPU Worker R01 — Operational Plan
 
-**Status:** Isolated implementation scaffold; real Kaggle execution NOT YET VERIFIED  
+**Status:** Worker merged into `main`; real Kaggle execution NOT YET VERIFIED  
 **Repository:** `AHill026/THE-SEVEN-HELLGATES`  
-**Branch:** `shg/kaggle-gpu-worker-r01-20261225`  
-**Base:** `main` at `be73fb4aae80a4d0a45024f32bc35e14202daa76`  
+**Execution source:** `main`  
 **Cost target:** $0 additional spending; Kaggle free accelerator availability and quotas apply  
 **Execution model:** Owner-started Kaggle Notebook session  
 **Control plane:** GitHub repository and Codespaces  
@@ -18,7 +17,7 @@ This design does not turn a Codespace into a GPU machine. Codespaces remains the
 ## 2. Components
 
 1. GitHub repository stores the notebook, source, documentation, and approved evidence.
-2. Kaggle notebook checks out the dedicated feature branch.
+2. Kaggle notebook clones the `main` branch as the source baseline.
 3. Kaggle dataset input supplies the existing `shg-greed-source-bundle`.
 4. Notebook probes NVIDIA hardware, inventories input files with SHA-256, and verifies the Blender executable.
 5. Blender smoke test attempts CUDA, then OptiX, and explicitly rejects CPU fallback.
@@ -27,11 +26,11 @@ This design does not turn a Codespace into a GPU machine. Codespaces remains the
 
 ## 3. GitHub connection
 
-Use Kaggle's built-in **File → Link to GitHub** flow to authorize Kaggle and sync the notebook file to the dedicated branch. This is separate from ChatGPT's existing GitHub connection.
+Use Kaggle's built-in **File → Link to GitHub** flow to authorize Kaggle and open the merged notebook from `main`. If notebook edits are synced back to GitHub, target a separate feature branch and merge through a PR. This is separate from ChatGPT's existing GitHub connection.
 
 The notebook clones the repository's `main` branch over HTTPS without credentials. It performs no Git write operation. No GitHub PAT or Kaggle API key is required for this first manual workflow.
 
-Kaggle's built-in notebook-to-GitHub sync covers notebook source; it does not establish a persistent remote compute channel or automatically commit arbitrary render outputs. Outputs are retrieved from the Kaggle notebook's Output panel and manually reviewed.
+Kaggle's built-in notebook-to-GitHub sync covers notebook source; it does not establish a persistent remote compute channel or automatically commit arbitrary render outputs. The notebook's own HTTPS clone is read-only; the separate Kaggle sync action may write notebook source to its selected branch, so do not target `main` for edits. Outputs are retrieved from the Kaggle notebook's Output panel and manually reviewed.
 
 ## 4. Hardware and version gates
 
@@ -60,7 +59,7 @@ The GPU probe and Blender version check are separate statuses. GPU detection doe
 1. Create/open Kaggle Python notebook.
 2. Enable GPU accelerator and Internet.
 3. Attach dataset `aaronhill027/shg-greed-source-bundle`.
-4. Link notebook to GitHub branch `main`.
+4. Open the merged notebook from GitHub `main`; keep any edits on a separate feature branch.
 5. Run notebook cells sequentially.
 6. Inspect GPU detection, repository SHA, dataset inventory, and Blender version status.
 7. If Blender 5.3.1 is available, run the GPU-only Cycles smoke render.
@@ -81,7 +80,7 @@ A failure or missing condition remains BLOCKED; it is not converted into a pass 
 
 ## 8. Current status
 
-- Worker merged into `main`; notebook execution source updated to `main` in this corrective change.
+- Worker and source-branch correction merged into `main`; setup instructions aligned to the merged source.
 - Kaggle worker notebook and operating instructions prepared.
 - Kaggle GPU session has NOT been started from this chat.
 - Real GPU availability, exact Blender availability, and Cycles GPU render remain NOT VERIFIED.
