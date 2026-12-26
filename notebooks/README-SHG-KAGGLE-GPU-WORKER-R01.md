@@ -63,3 +63,8 @@ Kaggle outputs are ephemeral session artifacts unless saved as a notebook versio
 - [ ] Evidence ZIP is saved and independently reviewed.
 
 Until these checks run in Kaggle, status remains **IMPLEMENTED SCAFFOLD — GPU EXECUTION NOT VERIFIED**.
+
+
+## Blender release provenance note
+
+The official Blender 5.3 release directory currently exposes a `5.3.0` Linux x64 archive; this does not establish an official `5.3.1` binary. SHG's expected version remains 5.3.1 as recorded in the project pipeline. If the exact 5.3.1 executable is supplied through a project-controlled build, record its source URL, SHA-256, and build provenance before use. Do not relabel 5.3.0 as 5.3.1 or silently substitute it.
