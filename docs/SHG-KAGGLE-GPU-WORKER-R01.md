@@ -85,3 +85,8 @@ A failure or missing condition remains BLOCKED; it is not converted into a pass 
 - Kaggle worker notebook and operating instructions prepared.
 - Kaggle GPU session has NOT been started from this chat.
 - Real GPU availability, exact Blender availability, and Cycles GPU render remain NOT VERIFIED.
+
+
+## Blender release provenance note
+
+The official Blender 5.3 release directory currently exposes a `5.3.0` Linux x64 archive; this does not establish an official `5.3.1` binary. SHG's expected version remains 5.3.1 as recorded in the project pipeline. If the exact 5.3.1 executable is supplied through a project-controlled build, record its source URL, SHA-256, and build provenance before use. Do not relabel 5.3.0 as 5.3.1 or silently substitute it.
